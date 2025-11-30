@@ -4,14 +4,6 @@
 #include <unordered_map>
 #include <vector>
 
-// NOTE: This is a placeholder class for what will eventually become the AS graph nodes
-struct Entry {
-    int a;
-    int b;
-    int c;
-    std::string proto;
-};
-
 // Note that we do not directly create ASes, we create an ASNetwork and add to it instead
 struct AS {
     uint32_t ASN;

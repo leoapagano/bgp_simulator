@@ -12,6 +12,12 @@
 #include "caida_dl.h"
 #include "string_utils.h"
 
+struct Entry {
+    uint32_t a;
+    uint32_t b;
+    int c;
+};
+
 // Parse a single sequence of the form "int|int|int|string" into an Entry.
 // Parameters:
 //  - seq: input token expected to be four pipe-separated fields
@@ -50,7 +56,9 @@ static bool parseSequence(const std::string &seq, Entry &out, std::string &err) 
         err = "fourth field (string) is empty in sequence '" + seq + "'";
         return false;
     }
-    out.a = a; out.b = b; out.c = c; out.proto = parts[3];
+    out.a = static_cast<uint32_t>(a);
+	out.b = static_cast<uint32_t>(b);
+	out.c = c;
     return true;
 }
 
