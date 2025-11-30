@@ -1,6 +1,21 @@
 # BGP Simulator
 This is a simple C++ based BGP simulator I wrote for my CSE 3150 Course Project.
 
+### Dependencies
+
+This project requires `libcurl` to be installed on your system. On Windows, use [vcpkg](https://vcpkg.io/) to install it:
+
+```
+vcpkg install curl
+```
+
+On macOS, use [brew](https://brew.sh/) to install it:
+
+```
+brew install curl
+```
+
+On Linux, use your system package manager to install curl. Consult your distribution's relevant documentation for instructions on how to do this.
 
 ### Usage
 The simplest way to use the simulator is to simply compile and run;

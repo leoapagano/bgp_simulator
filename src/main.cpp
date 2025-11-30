@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "caida_dl.h"
 #include "string_utils.h"
 
 // NOTE: This is a placeholder class for what will eventually become the AS graph nodes
@@ -92,6 +93,8 @@ static bool parseInputLine(const std::string &line, std::vector<Entry> &out, std
 static std::string DownloadFromCAIDA() {
 	// TODO - NOT IMPLEMENTED
 	// Dummy payload below
+	std::string latest_url = get_latest_caida_serial2_url();
+	std::cout << "Downloading latest CAIDA dataset from:\n\t" << latest_url << std::endl;
     return "0|1|0|bgp 3|4|-1|mlp,bgp";
 }
 
