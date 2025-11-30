@@ -24,9 +24,33 @@ void BGP::processReceived() {
             // No existing route, install new one
             local_rib.emplace(prefix, best);
         } else {
-            // Compare current and candidate; simple rule: shorter AS-PATH wins
+            // Compare current and candidate using full selection rules:
+            // 1) Relationship: ORIGIN > CUSTOMER > PEER > PROVIDER > UNKNOWN
+            // 2) Shorter AS-PATH
+            // 3) Lower next_hop ASN
             const Announcement &cur = it->second;
-            if (best.as_path.size() < cur.as_path.size()) {
+            auto relRank = [](ReceivedFrom r) -> int {
+                switch (r) {
+                    case ReceivedFrom::ORIGIN: return 4;
+                    case ReceivedFrom::CUSTOMER: return 3;
+                    case ReceivedFrom::PEER: return 2;
+                    case ReceivedFrom::PROVIDER: return 1;
+                    default: return 0;
+                }
+            };
+
+            bool bestIsBetter = false;
+            int bestRel = relRank(best.received_from);
+            int curRel = relRank(cur.received_from);
+            if (bestRel != curRel) {
+                bestIsBetter = bestRel > curRel;
+            } else if (best.as_path.size() != cur.as_path.size()) {
+                bestIsBetter = best.as_path.size() < cur.as_path.size();
+            } else {
+                bestIsBetter = best.next_hop < cur.next_hop;
+            }
+
+            if (bestIsBetter) {
                 it->second = best;
             }
         }
@@ -50,10 +74,9 @@ void BGP::processAndInstallAll(uint32_t my_asn) {
         std::vector<Announcement> &candidates = kv.second;
         if (candidates.empty()) continue;
 
-        // For this simplified model we ignore selection conflicts and just
-        // take the first candidate. Create a stored announcement with the
-        // requested transformations.
-        Announcement chosen = candidates.front();
+        // Select the best candidate according to selection rules.
+        int best_idx = selectBestIndex(candidates);
+        Announcement chosen = candidates[best_idx];
 
         // Prepend my_asn to AS-PATH
         std::vector<uint32_t> new_path;
@@ -91,16 +114,35 @@ std::vector<std::string> BGP::listLocalPrefixes() const {
 
 int BGP::selectBestIndex(const std::vector<Announcement> &candidates) const {
     if (candidates.empty()) return -1;
-    // Prefer shortest AS-PATH. Tie-breaker: lexicographically smaller next_hop ASN.
+    // Selection order:
+    // 1) Relationship: ORIGIN > CUSTOMER > PEER > PROVIDER > UNKNOWN
+    // 2) Shorter AS-PATH
+    // 3) Lower next_hop ASN
+    auto relRank = [](ReceivedFrom r) -> int {
+        switch (r) {
+            case ReceivedFrom::ORIGIN: return 4;
+            case ReceivedFrom::CUSTOMER: return 3;
+            case ReceivedFrom::PEER: return 2;
+            case ReceivedFrom::PROVIDER: return 1;
+            default: return 0;
+        }
+    };
+
     int best = 0;
     for (size_t i = 1; i < candidates.size(); ++i) {
         const Announcement &a = candidates[i];
         const Announcement &b = candidates[best];
-        if (a.as_path.size() < b.as_path.size()) {
-            best = static_cast<int>(i);
-        } else if (a.as_path.size() == b.as_path.size()) {
-            if (a.next_hop < b.next_hop) best = static_cast<int>(i);
+        int ra = relRank(a.received_from);
+        int rb = relRank(b.received_from);
+        if (ra != rb) {
+            if (ra > rb) best = static_cast<int>(i);
+            continue;
         }
+        if (a.as_path.size() != b.as_path.size()) {
+            if (a.as_path.size() < b.as_path.size()) best = static_cast<int>(i);
+            continue;
+        }
+        if (a.next_hop < b.next_hop) best = static_cast<int>(i);
     }
     return best;
 }
