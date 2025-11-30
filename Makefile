@@ -1,6 +1,6 @@
 CC = c++
 CFLAGS = -Wall -Wextra -std=c++17 -lcurl -lbz2 -I include/
-TARGET = ./bgpsimulator
+TARGET = ./bgp_simulator
 SRC = src/*.cpp
 
 all: $(TARGET)

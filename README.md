@@ -22,21 +22,21 @@ Examples:
 
 ```shell
 make
-./bgpsimulator --relationships rel.txt --announcements anns.csv
+./bgp_simulator --relationships rel.txt --announcements anns.csv
 ```
 
 To download the latest CAIDA relationships instead of supplying a file:
 
 ```shell
 make
-./bgpsimulator --download --announcements anns.csv
+./bgp_simulator --download --announcements anns.csv
 ```
 
 With optional ROV ASNs and custom output path:
 
 ```shell
 make
-./bgpsimulator --relationships rel.txt --announcements anns.csv --rov-asns rov_asns.csv --output ribs.csv
+./bgp_simulator --relationships rel.txt --announcements anns.csv --rov-asns rov_asns.csv --output ribs.csv
 ```
 
 File formats:
