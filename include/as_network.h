@@ -24,7 +24,7 @@ public:
     std::vector<uint32_t> topo_order;     // list of node indices in topological order
     std::vector<uint32_t> topo_position;  // inverse: position[node] = index in topo_order
 
-    // Functions to add nodes and edges
+    // Functions to add nodes and edges (if not already present)
     void addAS(uint32_t asn);
     bool addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn);
     void addPeer(uint32_t a, uint32_t b);

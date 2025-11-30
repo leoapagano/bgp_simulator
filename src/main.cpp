@@ -71,8 +71,7 @@ static bool parseSequence(const std::string &seq, Edge &out, std::string &err) {
 //  - err: output error message set on failure
 // Returns:
 //  - true if at least one valid sequence was parsed and all tokens are valid
-static bool parseInputLine(const std::string &line, std::vector<Edge> &out, std::string &err) {
-    out.clear();
+static bool parseInputLine(const std::string &line, ASNetwork &as_network, std::string &err) {
     std::istringstream iss(line);
     std::string token;
     while (iss >> token) {
@@ -80,9 +79,17 @@ static bool parseInputLine(const std::string &line, std::vector<Edge> &out, std:
         if (!parseSequence(token, e, err)) {
             return false;
         }
-        out.push_back(e);
+		as_network.addAS(e.a);
+		as_network.addAS(e.b);
+		if (e.type == -1) {
+			as_network.addProviderCustomer(e.a, e.b);
+		} else if (e.type == 0) {
+			as_network.addPeer(e.a, e.b);
+		} else if (e.type == 1) {
+			as_network.addProviderCustomer(e.b, e.a);
+		} 
     }
-    if (out.empty()) {
+    if (as_network.nodes.empty()) {
         err = "no sequences found in input";
         return false;
     }
@@ -187,20 +194,19 @@ int main(int argc, char **argv) {
         // We parse downloaded input as well so we can operate on `entries` and
         // print them. If downloaded input somehow fails validation, emit a
         // warning and fall back to printing the raw downloaded payload.
-        std::vector<Edge> entries;
+        ASNetwork as_network;
         std::string err;
-        if (!parseInputLine(inputLine, entries, err)) {
+        if (!parseInputLine(inputLine, as_network, err)) {
             if (useDownload) {
                 std::cerr << "Warning: downloaded input failed validation: " << err << "\n";
-                // leave `entries` empty and continue so we can print fallback output
             } else {
                 std::cerr << "Input validation error: " << err << "\n";
                 return 5;
             }
         }
 
-        if (!entries.empty()) {
-            std::cout << "Parsed " << entries.size() << " entries successfully!" << std::endl;
+        if (!as_network.nodes.empty()) {
+            std::cout << "AS Graph built successfully with " << as_network.nodes.size() << " nodes!\n";
         }
 
         return 0;
