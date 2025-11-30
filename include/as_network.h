@@ -4,7 +4,12 @@
 #include <unordered_map>
 #include <vector>
 
-// Note that we do not directly create ASes, we create an ASNetwork and add to it instead
+// Representation of a single Autonomous System (AS) in the network.
+// Fields store the numeric ASN and adjacency lists represented as ASNs.
+// - `providers`: list of ASNs that are providers for this AS
+// - `customers`: list of ASNs that are customers of this AS
+// - `peers`: list of ASNs that this AS peers with
+// Note that we do not directly create ASes; we create an ASNetwork and add to it instead.
 struct AS {
     uint32_t ASN;
     std::vector<uint32_t> providers;
@@ -12,23 +17,59 @@ struct AS {
     std::vector<uint32_t> peers;
 };
 
+// A lightweight graph structure that stores AS nodes and their relationships.
+// The network keeps both a compact index-based node list (`nodes`) and a
+// mapping from ASN -> compact index (`asn_to_index`) to allow efficient
+// storage even when ASN values are sparse.
 class ASNetwork {
 public:
-    // Node list indexed by compact integer ID
+    // Node list indexed by compact integer ID. Each entry is an `AS` storing
+    // adjacency lists as ASNs (not indices).
     std::vector<AS> nodes;
 
-    // Mapping ASN -> compact index (in case ASNs are sparse)
+    // Mapping from ASN -> compact index in `nodes`.
     std::unordered_map<uint32_t, uint32_t> asn_to_index;
 
-    // For cycle detection (topological order)
+    // Optional structures used for topological ordering and cycle detection.
+    // `topo_order` is a list of node indices in (attempted) topological order.
+    // `topo_position` maps node index -> position in `topo_order`.
     std::vector<uint32_t> topo_order;     // list of node indices in topological order
     std::vector<uint32_t> topo_position;  // inverse: position[node] = index in topo_order
 
-    // Functions to add nodes and edges (if not already present)
+    // Add the given ASN to the network if it is not already present.
+    // Parameters:
+    //  - asn: numeric ASN to add
+    // Behavior:
+    //  - If the ASN already exists this is a no-op.
+    //  - Adds a new `AS` entry to `nodes` and updates `asn_to_index`.
     void addAS(uint32_t asn);
+
+    // Add a provider -> customer relationship to the network.
+    // Parameters:
+    //  - provider_asn: ASN of the provider
+    //  - customer_asn: ASN of the customer
+    // Returns:
+    //  - true on success
+    // Behavior:
+    //  - Ensures both ASes exist (creates them if necessary).
+    //  - Updates the provider's `customers` list and the customer's
+    //    `providers` list. Duplicate relationships are not added twice.
     bool addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn);
+
+    // Add a symmetric peer relationship between `a` and `b`.
+    // Parameters:
+    //  - a: ASN of first peer
+    //  - b: ASN of second peer
+    // Behavior:
+    //  - Ensures both ASes exist (creates them if necessary).
+    //  - Adds each ASN to the other's `peers` list if not already present.
     void addPeer(uint32_t a, uint32_t b);
 
-    // Cycle detection
+    // Check whether the provider->customer directed graph contains a cycle.
+    // Returns:
+    //  - true if a cycle exists, false otherwise.
+    // Notes:
+    //  - The check inspects `nodes[].customers` edges and uses the
+    //    `asn_to_index` mapping to traverse the graph.
     bool graphHasProviderCustomerCycle() const;
 };
