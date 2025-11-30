@@ -143,10 +143,14 @@ static bool readFileToString(const std::string &path, std::string &out, std::str
     std::string line;
     bool first = true;
     while (std::getline(ifs, line)) {
+        // remove surrounding whitespace and skip empty/comment lines
+        std::string s = strip(line);
+        if (s.empty()) continue;
+        if (s.size() > 0 && s[0] == '#') continue;
         // preserve whitespace separation between tokens/lines
         if (!first) oss << ' ';
         first = false;
-        oss << strip(line);
+        oss << s;
     }
     out = oss.str();
     return true;
