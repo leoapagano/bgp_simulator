@@ -12,7 +12,7 @@
 #include "caida_dl.h"
 #include "string_utils.h"
 
-// Edges are temporary objects which is passed to parseSequence().
+// Edges are temporary objects which are passed to parseSequence().
 // The values stored here are used to aid in building the AS Network.
 struct Edge {
     uint32_t a;
