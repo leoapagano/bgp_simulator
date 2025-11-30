@@ -12,20 +12,22 @@
 #include "caida_dl.h"
 #include "string_utils.h"
 
-struct Entry {
+// Edges are temporary objects which is passed to parseSequence().
+// The values stored here are used to aid in building the AS Network.
+struct Edge {
     uint32_t a;
     uint32_t b;
-    int c;
+    int type;
 };
 
-// Parse a single sequence of the form "int|int|int|string" into an Entry.
+// Parse a single sequence of the form "int|int|int|string" into an Edge.
 // Parameters:
 //  - seq: input token expected to be four pipe-separated fields
-//  - out: output Entry to populate on success
+//  - out: output Edge to populate on success
 //  - err: output error message set on failure
 // Returns:
 //  - true on success, false on failure (and sets `err`)
-static bool parseSequence(const std::string &seq, Entry &out, std::string &err) {
+static bool parseSequence(const std::string &seq, Edge &out, std::string &err) {
     auto parts = split(seq, '|');
     if (parts.size() != 4) {
         err = "expected 4 fields separated by '|' in sequence '" + seq + "'";
@@ -34,7 +36,7 @@ static bool parseSequence(const std::string &seq, Entry &out, std::string &err) 
     for (auto &p : parts) p = strip(p);
     // Parse integers using the shared helper parseToInt() from string_utils
 	
-    int a, b, c;
+    int a, b, type;
     if (!parseToInt(parts[0], a)) {
         err = "first field is not a valid integer in sequence '" + seq + "'";
         return false;
@@ -43,12 +45,12 @@ static bool parseSequence(const std::string &seq, Entry &out, std::string &err) 
         err = "second field is not a valid integer in sequence '" + seq + "'";
         return false;
     }
-    if (!parseToInt(parts[2], c)) {
+    if (!parseToInt(parts[2], type)) {
         err = "third field is not a valid integer in sequence '" + seq + "'";
         return false;
     }
     // The third field represents relationship type and must be one of: -1, 0, 1
-    if (!(c == -1 || c == 0 || c == 1)) {
+    if (!(type == -1 || type == 0 || type == 1)) {
         err = "third field must be one of -1, 0, or 1 in sequence '" + seq + "'";
         return false;
     }
@@ -58,23 +60,23 @@ static bool parseSequence(const std::string &seq, Entry &out, std::string &err) 
     }
     out.a = static_cast<uint32_t>(a);
 	out.b = static_cast<uint32_t>(b);
-	out.c = c;
+	out.type = type;
     return true;
 }
 
 // Validate and parse an entire input line consisting of space-separated sequences.
 // Parameters:
 //  - line: single-line input containing space-separated sequences
-//  - out: vector populated with parsed Entry objects on success
+//  - out: vector populated with parsed Edge objects on success
 //  - err: output error message set on failure
 // Returns:
 //  - true if at least one valid sequence was parsed and all tokens are valid
-static bool parseInputLine(const std::string &line, std::vector<Entry> &out, std::string &err) {
+static bool parseInputLine(const std::string &line, std::vector<Edge> &out, std::string &err) {
     out.clear();
     std::istringstream iss(line);
     std::string token;
     while (iss >> token) {
-        Entry e;
+        Edge e;
         if (!parseSequence(token, e, err)) {
             return false;
         }
@@ -185,7 +187,7 @@ int main(int argc, char **argv) {
         // We parse downloaded input as well so we can operate on `entries` and
         // print them. If downloaded input somehow fails validation, emit a
         // warning and fall back to printing the raw downloaded payload.
-        std::vector<Entry> entries;
+        std::vector<Edge> entries;
         std::string err;
         if (!parseInputLine(inputLine, entries, err)) {
             if (useDownload) {
