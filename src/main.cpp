@@ -196,16 +196,8 @@ int main(int argc, char **argv) {
             }
         }
 
-        // --- Post-parse behavior: print parsed entries or fallback payload ---
         if (!entries.empty()) {
-            std::cout << "Parsed " << entries.size() << " entries:\n";
-            for (size_t i = 0; i < entries.size(); ++i) {
-                const auto &e = entries[i];
-                std::cout << "  [" << i << "] " << e.a << " | " << e.b << " | " << e.c << " | " << e.proto << "\n";
-            }
-        } else if (useDownload) {
-            // Downloaded input couldn't be parsed; print raw payload as fallback
-            std::cout << "Downloaded (raw) payload: " << inputLine << "\n";
+            std::cout << "Parsed " << entries.size() << " entries successfully!" << std::endl;
         }
 
         return 0;
