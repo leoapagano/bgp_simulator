@@ -205,8 +205,15 @@ int main(int argc, char **argv) {
             }
         }
 
+		// Check for cycles if AS Network not empty
         if (!as_network.nodes.empty()) {
             std::cout << "AS Graph built successfully with " << as_network.nodes.size() << " nodes!\n";
+			std::cout << "Validating AS Graph..." << std::endl;
+			if (as_network.graphHasProviderCustomerCycle()) {
+				throw std::runtime_error("Cycle found in newly built AS Graph. Aborting!");
+			} else {
+				std::cout << "No cycles found!" << std::endl;;
+			}
         }
 
         return 0;
