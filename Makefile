@@ -1,5 +1,5 @@
 CC = c++
-CFLAGS = -std=c++17 -lcurl -I include/
+CFLAGS = -Wall -Wextra -std=c++17 -lcurl -lbz2 -I include/
 TARGET = ./bgpsimulator
 SRC = src/*.cpp
 

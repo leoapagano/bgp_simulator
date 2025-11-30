@@ -91,11 +91,12 @@ static bool parseInputLine(const std::string &line, std::vector<Entry> &out, std
 // Returns its contents as a C++ string of the form:
 // "0|1|2|bgp 3|4|1|mlp,bgp" etc.
 static std::string DownloadFromCAIDA() {
-	// TODO - NOT IMPLEMENTED
-	// Dummy payload below
+	// Determine latest CAIDA URL to fetch from
 	std::string latest_url = get_latest_caida_serial2_url();
 	std::cout << "Downloading latest CAIDA dataset from:\n\t" << latest_url << std::endl;
-    return "0|1|0|bgp 3|4|-1|mlp,bgp";
+	
+	// Fetch and return latest dataset
+    return download_caida_dataset(latest_url);
 }
 
 // Print usage information to stdout.
