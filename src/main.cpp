@@ -117,12 +117,102 @@ static std::string DownloadFromCAIDA() {
 //  - prog: program name (typically argv[0]) used in usage text
 static void printUsage(const char *prog) {
     std::cout << "Usage:\n"
-              << "  " << prog << " -d|--download\n"
-              << "  " << prog << " -i|--input <input-line>\n"
-              << "  " << prog << " (no args for interactive mode)\n\n"
-              << "Input format: one-line consisting of space-separated sequences,\n"
-              << "each sequence must be 'int|int|int|string' (example):\n"
-              << "  1|2|0|bgp 2|3|-1|bgp 3|4|0|bgp\n";
+              << "  " << prog << " --relationships <file> --announcements <file> [--rov-asns <file>] [--output <file>]\n"
+              << "  " << prog << " -d|--download --announcements <file> [--rov-asns <file>] [--output <file>]\n\n"
+              << "Options:\n"
+              << "  --relationships <file>   Read relationships from file (required unless -d)\n"
+              << "  -d, --download           Download latest CAIDA dataset (alternate to --relationships)\n"
+              << "  --announcements <file>   CSV file with announcements (required)\n"
+              << "  --rov-asns <file>        Optional CSV file with ROV ASN list\n"
+              << "  -o, --output <file>      Output CSV file for RIBs (default: ribs.csv)\n\n"
+              << "Relationships file format: each line is 'int|int|int|string' (example):\n"
+              << "  1|11537|0|bgp\n"
+              << "Announcements CSV format (header optional):\n"
+              << "  seed_asn,prefix,rov_invalid\n"
+              << "  1,10.0.0.0/24,False\n";
+}
+
+// Read the entire file into a string. Returns true on success.
+static bool readFileToString(const std::string &path, std::string &out, std::string &err) {
+    std::ifstream ifs(path);
+    if (!ifs) {
+        err = "failed to open file '" + path + "'";
+        return false;
+    }
+    std::ostringstream oss;
+    std::string line;
+    bool first = true;
+    while (std::getline(ifs, line)) {
+        // preserve whitespace separation between tokens/lines
+        if (!first) oss << ' ';
+        first = false;
+        oss << strip(line);
+    }
+    out = oss.str();
+    return true;
+}
+
+// Parse announcements CSV into a vector of Announcement objects.
+static bool readAnnouncementsCSV(const std::string &path, std::vector<Announcement> &out, std::vector<uint32_t> &out_asns, std::string &err) {
+    std::ifstream ifs(path);
+    if (!ifs) {
+        err = "failed to open announcements file '" + path + "'";
+        return false;
+    }
+    std::string line;
+    bool firstLine = true;
+    while (std::getline(ifs, line)) {
+        line = strip(line);
+        if (line.empty()) continue;
+        // Skip header if present
+        if (firstLine) {
+            firstLine = false;
+            std::string lower = line;
+            std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c){ return std::tolower(c); });
+            if (lower.find("seed_asn") != std::string::npos || lower.find("prefix") != std::string::npos) {
+                continue;
+            }
+        }
+        auto parts = split(line, ',');
+        if (parts.size() < 2) {
+            err = "invalid announcements CSV line: '" + line + "'";
+            return false;
+        }
+        for (auto &p : parts) p = strip(p);
+        int seed_asn = 0;
+        if (!parseToInt(parts[0], seed_asn)) {
+            err = "invalid ASN in announcements CSV: '" + parts[0] + "'";
+            return false;
+        }
+        std::string prefix = parts[1];
+        // choose address family by presence of ':'
+        AddressFamily af = (prefix.find(':') != std::string::npos) ? AddressFamily::IPV6 : AddressFamily::IPV4;
+        out.emplace_back(prefix, af, static_cast<uint32_t>(seed_asn), ReceivedFrom::ORIGIN);
+        out_asns.push_back(static_cast<uint32_t>(seed_asn));
+    }
+    if (out.empty()) {
+        err = "no announcements found in '" + path + "'";
+        return false;
+    }
+    return true;
+}
+
+// Read ROV ASN file (one ASN per line). Not used yet but parsed for future use.
+static bool readROVASNsCSV(const std::string &path, std::vector<uint32_t> &out, std::string &err) {
+    std::ifstream ifs(path);
+    if (!ifs) {
+        err = "failed to open ROV ASN file '" + path + "'";
+        return false;
+    }
+    std::string line;
+    while (std::getline(ifs, line)) {
+        line = strip(line);
+        if (line.empty()) continue;
+        int asn = 0;
+        if (!parseToInt(line, asn)) continue;
+        out.push_back(static_cast<uint32_t>(asn));
+    }
+    return true;
 }
 
 // Program entry point: handles CLI flags, interactive input, and download mode.
@@ -141,70 +231,75 @@ int main(int argc, char **argv) {
         // Prepare variables used across modes
         std::string inputLine;
         bool useDownload = false;
+        std::string relationshipsPath;
+        std::string announcementsPath;
+        std::string rovPath;
+        std::string outputPath = "ribs.csv";
 
         // --- Parse command-line arguments ---
-        // Recognize: -d|--download, -i|--input <line>
-        if (argc >= 2) {
-            std::string first = argv[1];
-            if (first == "--download" || first == "-d") {
-                // Download mode requested
+        for (int i = 1; i < argc; ++i) {
+            std::string a = argv[i];
+            if (a == "-d" || a == "--download") {
                 useDownload = true;
-            } else if (first == "-i" || first == "--input") {
-                // CLI input provided; join remaining argv parts into a single line
-                if (argc < 3) {
-                    std::cerr << "Error: missing argument for " << first << "\n";
+            } else if (a == "--relationships") {
+                if (i + 1 >= argc) {
+                    std::cerr << "Error: missing argument for --relationships\n";
                     printUsage(argv[0]);
                     return 2;
                 }
-                std::ostringstream oss;
-                for (int i = 2; i < argc; ++i) {
-                    if (i > 2) oss << ' ';
-                    oss << argv[i];
+                relationshipsPath = argv[++i];
+            } else if (a == "--announcements") {
+                if (i + 1 >= argc) {
+                    std::cerr << "Error: missing argument for --announcements\n";
+                    printUsage(argv[0]);
+                    return 2;
                 }
-                inputLine = oss.str();
+                announcementsPath = argv[++i];
+            } else if (a == "--rov-asns") {
+                if (i + 1 >= argc) {
+                    std::cerr << "Error: missing argument for --rov-asns\n";
+                    printUsage(argv[0]);
+                    return 2;
+                }
+                rovPath = argv[++i];
+            } else if (a == "-o" || a == "--output") {
+                if (i + 1 >= argc) {
+                    std::cerr << "Error: missing argument for --output\n";
+                    printUsage(argv[0]);
+                    return 2;
+                }
+                outputPath = argv[++i];
+            } else if (a == "--help" || a == "-h") {
+                printUsage(argv[0]);
+                return 0;
             } else {
-                // Unknown option: show usage and exit with error
-                std::cerr << "Unknown option: " << first << "\n";
+                std::cerr << "Unknown option: " << a << "\n";
                 printUsage(argv[0]);
                 return 2;
             }
         }
 
-        // --- Handle download mode or interactive input ---
+        // Validate required flags
+        if (!useDownload && relationshipsPath.empty()) {
+            std::cerr << "Error: either --relationships <file> or -d/--download must be specified\n";
+            printUsage(argv[0]);
+            return 2;
+        }
+        if (announcementsPath.empty()) {
+            std::cerr << "Error: --announcements <file> is required\n";
+            printUsage(argv[0]);
+            return 2;
+        }
+
+        // Load relationships (from file or download)
         if (useDownload) {
-            // Use CAIDA downloader (stub). Per project rules, downloader output is considered pre-validated.
             inputLine = DownloadFromCAIDA();
             std::cout << "Downloaded input (length=" << inputLine.size() << ")\n";
-        } else if (inputLine.empty()) {
-            // Interactive mode: present a small menu to choose input method
-            std::cout << "Interactive mode:\n";
-            std::cout << "  1) Enter a manual input line\n";
-            std::cout << "  2) Download latest CAIDA dataset\n";
-            std::cout << "  3) Quit\n";
-            std::cout << "Choose option [1-3]: ";
-
-            std::string choice;
-            if (!std::getline(std::cin, choice)) {
-                std::cerr << "No input provided.\n";
-                return 3;
-            }
-            choice = strip(choice);
-
-            if (choice == "2") {
-                // User selected download from CAIDA in interactive mode
-                useDownload = true;
-                inputLine = DownloadFromCAIDA();
-                std::cout << "Downloaded input (length=" << inputLine.size() << ")\n";
-            } else if (choice == "1") {
-                std::cout << "Enter input line (example: 1|2|0|bgp 2|3|-1|mlp): ";
-                if (!std::getline(std::cin, inputLine)) {
-                    std::cerr << "No input provided.\n";
-                    return 3;
-                }
-                inputLine = strip(inputLine);
-            } else {
-                std::cerr << "Aborted by user.\n";
-                return 3;
+        } else {
+            std::string errf;
+            if (!readFileToString(relationshipsPath, inputLine, errf)) {
+                std::cerr << "Failed to read relationships file: " << errf << "\n";
+                return 2;
             }
         }
 
@@ -229,6 +324,7 @@ int main(int argc, char **argv) {
             }
         }
 
+        // --- Validate graph ---
 		// Check for cycles if AS Network not empty
         if (!as_network.nodes.empty()) {
             std::cout << "AS Graph built successfully with " << as_network.nodes.size() << " nodes!\n";
@@ -240,23 +336,47 @@ int main(int argc, char **argv) {
 			}
         }
 
-        // --- Hardcoded announcement (for now) ---
-        Announcement seed("1.2.0.0/16", AddressFamily::IPV4, 1, ReceivedFrom::ORIGIN);
-
-        // Make sure origin exists and has a policy
-        if (as_network.asn_to_index.find(1) != as_network.asn_to_index.end()) {
-            uint32_t idx = as_network.asn_to_index[1];
-            AS &origin = as_network.nodes[idx];
-            if (!origin.policy) origin.policy = new BGP();
+        // --- Load announcements CSV and propagate each announcement ---
+        std::vector<Announcement> announcements;
+        std::vector<uint32_t> announcement_asns;
+        std::string a_err;
+        if (!readAnnouncementsCSV(announcementsPath, announcements, announcement_asns, a_err)) {
+            std::cerr << "Failed to read announcements: " << a_err << "\n";
+            return 6;
         }
-        std::cout << "Seeding announcement: " << seed.toString() << std::endl;
-        as_network.propagateAnnouncement(seed);
-        std::cout << "Done seeding!" << std::endl;
+
+        // Ensure origin ASes exist and have a BGP policy
+        for (uint32_t asn : announcement_asns) {
+            as_network.addAS(asn);
+            auto it = as_network.asn_to_index.find(asn);
+            if (it != as_network.asn_to_index.end()) {
+                uint32_t idx = it->second;
+                AS &origin = as_network.nodes[idx];
+                if (!origin.policy) origin.policy = new BGP();
+            }
+        }
+
+        // Optional: read ROV ASNs file (not used yet)
+        if (!rovPath.empty()) {
+            std::vector<uint32_t> rov_asns;
+            std::string rov_err;
+            if (!readROVASNsCSV(rovPath, rov_asns, rov_err)) {
+                std::cerr << "Warning: failed to read ROV ASNs file: " << rov_err << "\n";
+            } else {
+                std::cout << "Read " << rov_asns.size() << " ROV ASN entries (not enforced yet)\n";
+            }
+        }
+
+        for (auto &ann : announcements) {
+            std::cout << "Seeding announcement: " << ann.toString() << std::endl;
+            as_network.propagateAnnouncement(ann);
+            std::cout << "Done seeding!" << std::endl;
+        }
 
         // Dump the installed AS routes to CSV for external analysis.
         try {
-            as_network.dumpInstalledRoutesCSV("as_graph.csv");
-            std::cout << "CSV written to 'as_graph.csv'" << std::endl;
+            as_network.dumpInstalledRoutesCSV(outputPath);
+            std::cout << "CSV written to '" << outputPath << "'" << std::endl;
         } catch (const std::exception &ex) {
             std::cerr << "Failed to write CSV: " << ex.what() << std::endl;
         }
