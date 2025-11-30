@@ -1,6 +1,31 @@
 # BGP Simulator
 This is a simple C++ based BGP simulator I wrote for my CSE 3150 Course Project.
 
+
+### Usage
+The simplest way to use the simulator is to simply compile and run;
+```
+make
+./bgpsimulator
+```
+
+This will allow you to interactively choose between manual input (allowing you to specify as many or as few AS nodes and connections as you want) and downloading the full dataset from CAIDA.
+
+Alternatively, you may specify manual input using CLI args:
+
+```
+make
+./bgpsimulator -i/--input "1|2|0|bgp 2|3|0|bgp 3|4|0|bgp"
+```
+
+Or specify to download the CAIDA dataset instead using a CLI arg:
+
+```
+make
+./bgpsimulator -d/--download
+```
+
+
 ### IMPORTANT DISCLAIMER
 The reason for this repository being published is so that it may serve as a) personal reference, and b) proof that I understand the concepts taught in the course. <u>As such, I do not condone plagarism or academic misconduct in any way</u>. Do not clone, reproduce, or steal the code in this repository, as that is plagarism.
 
