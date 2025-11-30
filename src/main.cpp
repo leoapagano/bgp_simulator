@@ -7,6 +7,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <fstream>
 
 #include "as_network.h"
 #include "caida_dl.h"
@@ -250,18 +251,7 @@ int main(int argc, char **argv) {
         }
         std::cout << "Seeding announcement: " << seed.toString() << std::endl;
         as_network.propagateAnnouncement(seed);
-
-        // Print which ASes installed the prefix
-        std::cout << "\nLocal RIB installations for prefix 1.2.0.0/16:\n";
-        for (const AS &n : as_network.nodes) {
-            if (!n.policy) continue;
-            BGP *bp = dynamic_cast<BGP*>(n.policy);
-            if (!bp) continue;
-            if (bp->hasLocal("1.2.0.0/16")) {
-                Announcement a = bp->getLocal("1.2.0.0/16");
-                std::cout << "AS " << n.ASN << ": " << a.toString() << std::endl;
-            }
-        }
+        std::cout << "Done seeding!" << std::endl;
 
         return 0;
     } catch (const std::exception &ex) {
