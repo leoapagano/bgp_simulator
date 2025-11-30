@@ -8,16 +8,9 @@
 #include <string>
 #include <vector>
 
+#include "as_network.h"
 #include "caida_dl.h"
 #include "string_utils.h"
-
-// NOTE: This is a placeholder class for what will eventually become the AS graph nodes
-struct Entry {
-    int a;
-    int b;
-    int c;
-    std::string proto;
-};
 
 // Parse a single sequence of the form "int|int|int|string" into an Entry.
 // Parameters:
