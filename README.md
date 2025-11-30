@@ -14,27 +14,38 @@ On Linux, use your system package manager to install `libcurl`. Consult your dis
 This project also requires `bzip2` to be installed, but both every major Linux distribution and macOS include it. (Also note that this project is not supported or tested to run on Windows.)
 
 ### Usage
-The simplest way to use the simulator is to simply compile and run;
-```
+Build and run the simulator. The program now requires you to supply relationships
+and announcements via files. You must provide either `--relationships <file>`
+or `-d|--download` (to fetch CAIDA), and you must provide `--announcements <file>`.
+
+Examples:
+
+```shell
 make
-./bgpsimulator
+./bgpsimulator --relationships rel.txt --announcements anns.csv
 ```
 
-This will allow you to interactively choose between manual input (allowing you to specify as many or as few AS nodes and connections as you want) and downloading the full dataset from CAIDA.
+To download the latest CAIDA relationships instead of supplying a file:
 
-Alternatively, you may specify manual input using CLI args:
-
-```
+```shell
 make
-./bgpsimulator -i/--input "1|2|0|bgp 2|3|0|bgp 3|4|0|bgp"
+./bgpsimulator --download --announcements anns.csv
 ```
 
-Or specify to download the CAIDA dataset instead using a CLI arg:
+With optional ROV ASNs and custom output path:
 
-```
+```shell
 make
-./bgpsimulator -d/--download
+./bgpsimulator --relationships rel.txt --announcements anns.csv --rov-asns rov_asns.csv --output ribs.csv
 ```
+
+File formats:
+
+- Relationships file: plain text where each line is `int|int|int|string` (example: `1|11537|0|bgp`).
+- Announcements CSV: header optional, rows like `seed_asn,prefix,rov_invalid` (example: `1,10.0.0.0/24,False`).
+- ROV ASNs: optional CSV with one ASN per line (example: `174`).
+
+The output RIB CSV defaults to `ribs.csv` when `--output` is not specified.
 
 
 ### IMPORTANT DISCLAIMER
