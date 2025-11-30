@@ -1,6 +1,8 @@
 #include "as_network.h"
 #include <algorithm>
 #include <functional>
+#include <limits>
+#include <queue>
 
 void ASNetwork::addAS(uint32_t asn) {
     if (asn_to_index.find(asn) != asn_to_index.end()) return;
@@ -75,4 +77,59 @@ bool ASNetwork::graphHasProviderCustomerCycle() const {
         }
     }
     return false;
+}
+
+std::vector<std::vector<uint32_t>> ASNetwork::computePropagationRanks() {
+    const uint32_t UNASSIGNED = std::numeric_limits<uint32_t>::max();
+    size_t n = nodes.size();
+
+    // initialize ranks to unassigned
+    for (size_t i = 0; i < n; ++i) nodes[i].propagation_rank = UNASSIGNED;
+
+    std::queue<uint32_t> q;
+
+    // Start with ASes that have no customers (leafs in customer->provider graph)
+    for (size_t i = 0; i < n; ++i) {
+        if (nodes[i].customers.empty()) {
+            nodes[i].propagation_rank = 0;
+            q.push(static_cast<uint32_t>(i));
+        }
+    }
+
+    // BFS upward: for each node, assign providers rank = node.rank + 1
+    while (!q.empty()) {
+        uint32_t idx = q.front(); q.pop();
+        uint32_t r = nodes[idx].propagation_rank;
+        for (uint32_t prov_asn : nodes[idx].providers) {
+            auto it = asn_to_index.find(prov_asn);
+            if (it == asn_to_index.end()) continue;
+            uint32_t pidx = it->second;
+            uint32_t desired = r + 1;
+            if (nodes[pidx].propagation_rank == UNASSIGNED || nodes[pidx].propagation_rank > desired) {
+                nodes[pidx].propagation_rank = desired;
+                q.push(pidx);
+            }
+        }
+    }
+
+    // Determine max rank to size output
+    uint32_t max_rank = 0;
+    bool any_assigned = false;
+    for (size_t i = 0; i < n; ++i) {
+        if (nodes[i].propagation_rank != UNASSIGNED) {
+            any_assigned = true;
+            if (nodes[i].propagation_rank > max_rank) max_rank = nodes[i].propagation_rank;
+        }
+    }
+
+    if (!any_assigned) return {};
+
+    std::vector<std::vector<uint32_t>> layers(max_rank + 1);
+    for (size_t i = 0; i < n; ++i) {
+        if (nodes[i].propagation_rank != UNASSIGNED) {
+            layers[nodes[i].propagation_rank].push_back(nodes[i].ASN);
+        }
+    }
+
+    return layers;
 }

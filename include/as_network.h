@@ -18,6 +18,11 @@ struct AS {
     std::vector<uint32_t> providers;
     std::vector<uint32_t> customers;
     std::vector<uint32_t> peers;
+
+    // Propagation rank used when flattening provider->customer hierarchy.
+    // `UINT32_MAX` means unassigned.
+    uint32_t propagation_rank = UINT32_MAX;
+    
     // Pointer to the routing policy object (owned externally).
     // Every AS may optionally hold a pointer to a concrete `Policy`.
     Policy *policy = nullptr;
@@ -78,4 +83,10 @@ public:
     //  - The check inspects `nodes[].customers` edges and uses the
     //    `asn_to_index` mapping to traverse the graph.
     bool graphHasProviderCustomerCycle() const;
+
+    // Compute propagation ranks (flatten the DAG into layers).
+    // Returns a vector where index 0 is the set of ASNs with no customers
+    // (rank 0), index 1 contains providers of rank 0 ASes (rank 1), etc.
+    // This also writes the rank into each `AS::propagation_rank`.
+    std::vector<std::vector<uint32_t>> computePropagationRanks();
 };
