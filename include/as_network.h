@@ -4,6 +4,9 @@
 #include <unordered_map>
 #include <vector>
 
+// Forward declaration for policy objects attached to AS nodes.
+class Policy;
+
 // Representation of a single Autonomous System (AS) in the network.
 // Fields store the numeric ASN and adjacency lists represented as ASNs.
 // - `providers`: list of ASNs that are providers for this AS
@@ -15,6 +18,9 @@ struct AS {
     std::vector<uint32_t> providers;
     std::vector<uint32_t> customers;
     std::vector<uint32_t> peers;
+    // Pointer to the routing policy object (owned externally).
+    // Every AS may optionally hold a pointer to a concrete `Policy`.
+    Policy *policy = nullptr;
 };
 
 // A lightweight graph structure that stores AS nodes and their relationships.

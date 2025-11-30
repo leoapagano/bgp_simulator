@@ -31,6 +31,10 @@ struct Announcement {
     uint32_t next_hop;
     ReceivedFrom received_from;
 
+    // Default constructor to allow container operations (map/operator[]).
+    Announcement()
+        : prefix(), af(AddressFamily::IPV4), as_path(), next_hop(0), received_from(ReceivedFrom::UNKNOWN) {}
+
     // Construct an initial announcement originated by `origin_asn`.
     Announcement(const std::string &prefix, AddressFamily af, uint32_t origin_asn,
                  ReceivedFrom received_from = ReceivedFrom::UNKNOWN);
