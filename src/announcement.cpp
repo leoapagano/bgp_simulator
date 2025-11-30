@@ -25,6 +25,7 @@ std::string Announcement::toString() const {
     }
     oss << " next_hop:" << next_hop << " via:";
     switch (received_from) {
+        case ReceivedFrom::ORIGIN: oss << "origin"; break;
         case ReceivedFrom::CUSTOMER: oss << "customer"; break;
         case ReceivedFrom::PEER: oss << "peer"; break;
         case ReceivedFrom::PROVIDER: oss << "provider"; break;

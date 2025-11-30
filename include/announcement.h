@@ -6,6 +6,10 @@
 // Relationship indicating where an announcement was received from.
 enum class ReceivedFrom : uint8_t {
     UNKNOWN = 0,
+    // Marks that this announcement was originated here (origin AS).
+    // This relationship trumps other relationship types when making policy
+    // decisions (i.e., an originated route is preferred as an origin).
+    ORIGIN,
     CUSTOMER,
     PEER,
     PROVIDER
