@@ -34,6 +34,15 @@ public:
     void processReceived() override;
     void installLocal(const Announcement &ann) override;
 
+    // Process all received announcements by prepending `my_asn` to the AS-PATH,
+    // setting the `next_hop` to `my_asn`, installing them into the local RIB,
+    // and clearing the received queue. This implements the "store" action
+    // during propagation rounds.
+    void processAndInstallAll(uint32_t my_asn);
+
+    // Return a list of prefixes currently installed in the local RIB.
+    std::vector<std::string> listLocalPrefixes() const;
+
     // Query helpers
     bool hasLocal(const std::string &prefix) const;
     Announcement getLocal(const std::string &prefix) const;

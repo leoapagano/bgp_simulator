@@ -6,6 +6,8 @@
 
 // Forward declaration for policy objects attached to AS nodes.
 class Policy;
+// Forward declaration for announcement type (defined in announcement.h)
+struct Announcement;
 
 // Representation of a single Autonomous System (AS) in the network.
 // Fields store the numeric ASN and adjacency lists represented as ASNs.
@@ -89,4 +91,12 @@ public:
     // (rank 0), index 1 contains providers of rank 0 ASes (rank 1), etc.
     // This also writes the rank into each `AS::propagation_rank`.
     std::vector<std::vector<uint32_t>> computePropagationRanks();
+
+    // Propagate a single announcement through the network.
+    // This performs a BFS-style propagation starting from the announcement's
+    // origin (announcement's `next_hop` or first element of `as_path`).
+    // It installs the announcement at the origin and forwards to neighbors,
+    // performing AS-PATH loop checks. Export rules are minimal (don't send
+    // back to the AS the announcement came from).
+    void propagateAnnouncement(const Announcement &ann);
 };

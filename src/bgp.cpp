@@ -41,6 +41,37 @@ void BGP::installLocal(const Announcement &ann) {
     local_rib[ann.prefix] = ann;
 }
 
+void BGP::processAndInstallAll(uint32_t my_asn) {
+    // For each prefix with candidates, create stored announcements by
+    // prepending `my_asn` to the AS-PATH, setting next_hop to `my_asn`, and
+    // writing into local_rib. After processing, clear the received queue.
+    for (auto &kv : received_queue) {
+        const std::string &prefix = kv.first;
+        std::vector<Announcement> &candidates = kv.second;
+        if (candidates.empty()) continue;
+
+        // For this simplified model we ignore selection conflicts and just
+        // take the first candidate. Create a stored announcement with the
+        // requested transformations.
+        Announcement chosen = candidates.front();
+
+        // Prepend my_asn to AS-PATH
+        std::vector<uint32_t> new_path;
+        new_path.push_back(my_asn);
+        new_path.insert(new_path.end(), chosen.as_path.begin(), chosen.as_path.end());
+        chosen.as_path = std::move(new_path);
+
+        // Set next_hop to this AS (we are storing it)
+        chosen.next_hop = my_asn;
+
+        // Install into local RIB (ignore conflicts)
+        local_rib[prefix] = chosen;
+
+        // Clear candidates for this prefix
+        candidates.clear();
+    }
+}
+
 bool BGP::hasLocal(const std::string &prefix) const {
     return local_rib.find(prefix) != local_rib.end();
 }
@@ -49,6 +80,13 @@ Announcement BGP::getLocal(const std::string &prefix) const {
     auto it = local_rib.find(prefix);
     if (it == local_rib.end()) throw std::out_of_range("prefix not in local RIB");
     return it->second;
+}
+
+std::vector<std::string> BGP::listLocalPrefixes() const {
+    std::vector<std::string> out;
+    out.reserve(local_rib.size());
+    for (const auto &kv : local_rib) out.push_back(kv.first);
+    return out;
 }
 
 int BGP::selectBestIndex(const std::vector<Announcement> &candidates) const {

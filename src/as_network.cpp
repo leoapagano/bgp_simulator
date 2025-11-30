@@ -3,6 +3,8 @@
 #include <functional>
 #include <limits>
 #include <queue>
+#include "announcement.h"
+#include "bgp.h"
 
 void ASNetwork::addAS(uint32_t asn) {
     if (asn_to_index.find(asn) != asn_to_index.end()) return;
@@ -132,4 +134,173 @@ std::vector<std::vector<uint32_t>> ASNetwork::computePropagationRanks() {
     }
 
     return layers;
+}
+
+void ASNetwork::propagateAnnouncement(const Announcement &ann) {
+    // If an announcement was provided, install it at its origin before
+    // beginning propagation so that the UP phase has entries to send.
+    uint32_t origin_asn = 0;
+    if (!ann.as_path.empty()) origin_asn = ann.as_path.front();
+    else origin_asn = ann.next_hop;
+    if (origin_asn != 0) {
+        auto oit = asn_to_index.find(origin_asn);
+        if (oit != asn_to_index.end()) {
+            AS &origin = nodes[oit->second];
+            if (!origin.policy) origin.policy = new BGP();
+            Announcement local = ann;
+            local.received_from = ReceivedFrom::ORIGIN;
+            local.next_hop = origin_asn;
+            local.as_path.clear();
+            local.as_path.push_back(origin_asn);
+            BGP *bgp = dynamic_cast<BGP*>(origin.policy);
+            if (bgp) bgp->installLocal(local);
+        }
+    }
+
+    // Follow prescribed three-phase propagation: up -> across (one hop) -> down
+    auto layers = computePropagationRanks();
+    if (layers.empty()) return;
+
+    // Helper to determine relationship when sending from `sender` to `neighbor_asn`.
+    auto relationForSend = [&](const AS &sender, uint32_t neighbor_asn) -> ReceivedFrom {
+        if (std::find(sender.providers.begin(), sender.providers.end(), neighbor_asn) != sender.providers.end())
+            return ReceivedFrom::CUSTOMER;
+        if (std::find(sender.customers.begin(), sender.customers.end(), neighbor_asn) != sender.customers.end())
+            return ReceivedFrom::PROVIDER;
+        if (std::find(sender.peers.begin(), sender.peers.end(), neighbor_asn) != sender.peers.end())
+            return ReceivedFrom::PEER;
+        return ReceivedFrom::UNKNOWN;
+    };
+
+    // --- UPWARD PROPAGATION ---
+    uint32_t max_rank = static_cast<uint32_t>(layers.size() - 1);
+    for (uint32_t r = 0; r <= max_rank; ++r) {
+        // 1) Send local RIB announcements from rank r up to providers
+        for (uint32_t asn : layers[r]) {
+            uint32_t idx = asn_to_index[asn];
+            AS &node = nodes[idx];
+            if (!node.policy) continue;
+            BGP *bgp = dynamic_cast<BGP*>(node.policy);
+            if (!bgp) continue;
+            for (auto &prefix : bgp->listLocalPrefixes()) {
+                Announcement out = bgp->getLocal(prefix);
+                // set next_hop to sender
+                out.next_hop = node.ASN;
+                // send to providers
+                for (uint32_t prov_asn : node.providers) {
+                    auto it = asn_to_index.find(prov_asn);
+                    if (it == asn_to_index.end()) continue;
+                    AS &prov = nodes[it->second];
+                    if (!prov.policy) prov.policy = new BGP();
+                    Announcement copy = out;
+                    copy.received_from = relationForSend(node, prov_asn);
+                    copy.next_hop = node.ASN;
+                    prov.policy->receiveAnnouncement(copy);
+                }
+            }
+        }
+
+        // 2) Move to next rank (r+1) and process their received queues (if any)
+        if (r + 1 <= max_rank) {
+            uint32_t proc_rank = r + 1;
+            for (uint32_t asn : layers[proc_rank]) {
+                uint32_t idx = asn_to_index[asn];
+                AS &node = nodes[idx];
+                if (!node.policy) continue;
+                BGP *bgp = dynamic_cast<BGP*>(node.policy);
+                if (!bgp) continue;
+
+                // Process and install all received announcements at this AS,
+                // with the AS prepended and next_hop set inside BGP method.
+                bgp->processAndInstallAll(node.ASN);
+
+                // After installing, send installed prefixes further up to providers
+                for (auto &prefix : bgp->listLocalPrefixes()) {
+                    Announcement out = bgp->getLocal(prefix);
+                    out.next_hop = node.ASN;
+                    for (uint32_t prov_asn : node.providers) {
+                        auto it = asn_to_index.find(prov_asn);
+                        if (it == asn_to_index.end()) continue;
+                        AS &prov = nodes[it->second];
+                        if (!prov.policy) prov.policy = new BGP();
+                        Announcement copy = out;
+                        copy.received_from = relationForSend(node, prov_asn);
+                        copy.next_hop = node.ASN;
+                        prov.policy->receiveAnnouncement(copy);
+                    }
+                }
+            }
+        }
+    }
+
+    // --- ACROSS (PEER) PROPAGATION: one hop only ---
+    // 1) All ASes send their local_rib prefixes to peers
+    for (const AS &node : nodes) {
+        if (!node.policy) continue;
+        BGP *bgp = dynamic_cast<BGP*>(node.policy);
+        if (!bgp) continue;
+        for (auto &prefix : bgp->listLocalPrefixes()) {
+            Announcement out = bgp->getLocal(prefix);
+            out.next_hop = node.ASN;
+            for (uint32_t peer_asn : node.peers) {
+                auto it = asn_to_index.find(peer_asn);
+                if (it == asn_to_index.end()) continue;
+                AS &peer = nodes[it->second];
+                if (!peer.policy) peer.policy = new BGP();
+                Announcement copy = out;
+                copy.received_from = relationForSend(node, peer_asn);
+                copy.next_hop = node.ASN;
+                peer.policy->receiveAnnouncement(copy);
+            }
+        }
+    }
+
+    // 2) After everyone has sent to peers, all ASes process their received queues
+    for (AS &node : nodes) {
+        if (!node.policy) continue;
+        BGP *bgp = dynamic_cast<BGP*>(node.policy);
+        if (!bgp) continue;
+        bgp->processAndInstallAll(node.ASN);
+    }
+
+    // --- DOWNWARD PROPAGATION ---
+    for (int r = static_cast<int>(max_rank); r >= 0; --r) {
+        // 1) Send from rank r down to customers
+        for (uint32_t asn : layers[r]) {
+            uint32_t idx = asn_to_index[asn];
+            AS &node = nodes[idx];
+            if (!node.policy) continue;
+            BGP *bgp = dynamic_cast<BGP*>(node.policy);
+            if (!bgp) continue;
+            for (auto &prefix : bgp->listLocalPrefixes()) {
+                Announcement out = bgp->getLocal(prefix);
+                out.next_hop = node.ASN;
+                for (uint32_t cust_asn : node.customers) {
+                    auto it = asn_to_index.find(cust_asn);
+                    if (it == asn_to_index.end()) continue;
+                    AS &cust = nodes[it->second];
+                    if (!cust.policy) cust.policy = new BGP();
+                    Announcement copy = out;
+                    copy.received_from = relationForSend(node, cust_asn);
+                    copy.next_hop = node.ASN;
+                    cust.policy->receiveAnnouncement(copy);
+                }
+            }
+        }
+
+        // 2) Process next lower rank (r-1) received queues and install
+        if (r - 1 >= 0) {
+            int proc_rank = r - 1;
+            for (uint32_t asn : layers[proc_rank]) {
+                uint32_t idx = asn_to_index[asn];
+                AS &node = nodes[idx];
+                if (!node.policy) continue;
+                BGP *bgp = dynamic_cast<BGP*>(node.policy);
+                if (!bgp) continue;
+                bgp->processAndInstallAll(node.ASN);
+                // after processing, these installed announcements will be
+                // sent in the next iteration when that rank's send phase runs
+            }
+        }
+    }
 }

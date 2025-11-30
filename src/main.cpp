@@ -11,6 +11,8 @@
 #include "as_network.h"
 #include "caida_dl.h"
 #include "string_utils.h"
+#include "announcement.h"
+#include "bgp.h"
 
 // Edges are temporary objects which are passed to parseSequence().
 // The values stored here are used to aid in building the AS Network.
@@ -235,6 +237,30 @@ int main(int argc, char **argv) {
 			} else {
 				std::cout << "No cycles found!" << std::endl;;
 			}
+        }
+
+        // --- Hardcoded announcement (for now) ---
+        Announcement seed("1.2.0.0/16", AddressFamily::IPV4, 1, ReceivedFrom::ORIGIN);
+
+        // Make sure origin exists and has a policy
+        if (as_network.asn_to_index.find(1) != as_network.asn_to_index.end()) {
+            uint32_t idx = as_network.asn_to_index[1];
+            AS &origin = as_network.nodes[idx];
+            if (!origin.policy) origin.policy = new BGP();
+        }
+        std::cout << "Seeding announcement: " << seed.toString() << std::endl;
+        as_network.propagateAnnouncement(seed);
+
+        // Print which ASes installed the prefix
+        std::cout << "\nLocal RIB installations for prefix 1.2.0.0/16:\n";
+        for (const AS &n : as_network.nodes) {
+            if (!n.policy) continue;
+            BGP *bp = dynamic_cast<BGP*>(n.policy);
+            if (!bp) continue;
+            if (bp->hasLocal("1.2.0.0/16")) {
+                Announcement a = bp->getLocal("1.2.0.0/16");
+                std::cout << "AS " << n.ASN << ": " << a.toString() << std::endl;
+            }
         }
 
         return 0;
