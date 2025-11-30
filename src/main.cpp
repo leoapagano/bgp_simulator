@@ -173,15 +173,36 @@ int main(int argc, char **argv) {
             inputLine = DownloadFromCAIDA();
             std::cout << "Downloaded input (length=" << inputLine.size() << ")\n";
         } else if (inputLine.empty()) {
-            // Interactive mode: prompt and read exactly one line from stdin
-            std::cout << "Interactive mode: input should take the form\n";
-            std::cout << "\t1|2|-1|bgp 2|3|0|mlp 3|4|0|bgp,mlp\n";
-            std::cout << "Enter input line: ";
-            if (!std::getline(std::cin, inputLine)) {
+            // Interactive mode: present a small menu to choose input method
+            std::cout << "Interactive mode:\n";
+            std::cout << "  1) Enter a manual input line\n";
+            std::cout << "  2) Download latest CAIDA dataset\n";
+            std::cout << "  3) Quit\n";
+            std::cout << "Choose option [1-3]: ";
+
+            std::string choice;
+            if (!std::getline(std::cin, choice)) {
                 std::cerr << "No input provided.\n";
                 return 3;
             }
-            inputLine = strip(inputLine);
+            choice = strip(choice);
+
+            if (choice == "2") {
+                // User selected download from CAIDA in interactive mode
+                useDownload = true;
+                inputLine = DownloadFromCAIDA();
+                std::cout << "Downloaded input (length=" << inputLine.size() << ")\n";
+            } else if (choice == "1") {
+                std::cout << "Enter input line (example: 1|2|0|bgp 2|3|-1|mlp): ";
+                if (!std::getline(std::cin, inputLine)) {
+                    std::cerr << "No input provided.\n";
+                    return 3;
+                }
+                inputLine = strip(inputLine);
+            } else {
+                std::cerr << "Aborted by user.\n";
+                return 3;
+            }
         }
 
         // --- Basic input presence check ---
