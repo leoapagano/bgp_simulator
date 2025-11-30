@@ -1,10 +1,14 @@
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <exception>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include "string_utils.h"
 
 // NOTE: This is a placeholder class for what will eventually become the AS graph nodes
 struct Entry {
@@ -13,58 +17,6 @@ struct Entry {
     int c;
     std::string proto;
 };
-
-// Strip whitespace from both ends of a string.
-// Parameters:
-//  - s: input string to strip
-// Returns:
-//  - a new string with leading and trailing whitespace removed
-static inline std::string strip(const std::string &s) {
-    size_t start = 0;
-    while (start < s.size() && std::isspace((unsigned char)s[start])) ++start;
-    size_t end = s.size();
-    while (end > start && std::isspace((unsigned char)s[end - 1])) --end;
-    return s.substr(start, end - start);
-}
-
-// Split a string into pieces using a single-character separator.
-// Parameters:
-//  - s: input string to split
-//  - sep: separator character
-// Returns:
-//  - a vector of substrings; empty fields are preserved when separators are adjacent
-static std::vector<std::string> split(const std::string &s, char sep) {
-    std::vector<std::string> out;
-    std::string cur;
-    for (char ch : s) {
-        if (ch == sep) {
-            out.push_back(cur);
-            cur.clear();
-        } else {
-            cur.push_back(ch);
-        }
-    }
-    out.push_back(cur);
-    return out;
-}
-
-// Parse a string as an integer strictly (no trailing characters allowed).
-// Parameters:
-//  - s: input string to parse
-//  - value: output parameter written when parsing succeeds
-// Returns:
-//  - true if the whole string represents an integer, false otherwise
-static bool parseIntStrict(const std::string &s, int &value) {
-    try {
-        size_t idx = 0;
-        long v = std::stol(s, &idx);
-        if (idx != s.size()) return false;
-        value = static_cast<int>(v);
-        return true;
-    } catch (...) {
-        return false;
-    }
-}
 
 // Parse a single sequence of the form "int|int|int|string" into an Entry.
 // Parameters:
@@ -80,16 +32,18 @@ static bool parseSequence(const std::string &seq, Entry &out, std::string &err) 
         return false;
     }
     for (auto &p : parts) p = strip(p);
+    // Parse integers using the shared helper parseToInt() from string_utils
+	
     int a, b, c;
-    if (!parseIntStrict(parts[0], a)) {
+    if (!parseToInt(parts[0], a)) {
         err = "first field is not a valid integer in sequence '" + seq + "'";
         return false;
     }
-    if (!parseIntStrict(parts[1], b)) {
+    if (!parseToInt(parts[1], b)) {
         err = "second field is not a valid integer in sequence '" + seq + "'";
         return false;
     }
-    if (!parseIntStrict(parts[2], c)) {
+    if (!parseToInt(parts[2], c)) {
         err = "third field is not a valid integer in sequence '" + seq + "'";
         return false;
     }
