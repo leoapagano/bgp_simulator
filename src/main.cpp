@@ -253,6 +253,14 @@ int main(int argc, char **argv) {
         as_network.propagateAnnouncement(seed);
         std::cout << "Done seeding!" << std::endl;
 
+        // Dump the installed AS routes to CSV for external analysis.
+        try {
+            as_network.dumpInstalledRoutesCSV("as_graph.csv");
+            std::cout << "CSV written to 'as_graph.csv'" << std::endl;
+        } catch (const std::exception &ex) {
+            std::cerr << "Failed to write CSV: " << ex.what() << std::endl;
+        }
+
         return 0;
     } catch (const std::exception &ex) {
         std::cerr << "Fatal error: " << ex.what() << "\n";

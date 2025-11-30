@@ -3,6 +3,8 @@
 #include <functional>
 #include <limits>
 #include <queue>
+#include <fstream>
+#include <sstream>
 #include "announcement.h"
 #include "bgp.h"
 
@@ -16,6 +18,35 @@ void ASNetwork::addAS(uint32_t asn) {
     // keep topo structures in sync (simple append)
     topo_order.push_back(idx);
     topo_position.push_back(idx);
+}
+
+void ASNetwork::dumpInstalledRoutesCSV(const std::string &filePath) const {
+    std::ofstream ofs(filePath);
+    if (!ofs) throw std::runtime_error("Failed to open CSV file for writing: " + filePath);
+
+    // Header
+    ofs << "asn,prefix,as_path\n";
+
+    // Iterate over all AS nodes and dump installed prefixes from their BGP policy
+    for (const AS &node : nodes) {
+        if (!node.policy) continue;
+        const BGP *bgp = dynamic_cast<const BGP*>(node.policy);
+        if (!bgp) continue;
+
+        for (const auto &prefix : bgp->listLocalPrefixes()) {
+            Announcement ann = bgp->getLocal(prefix);
+            std::ostringstream pathss;
+            pathss << '(';
+            for (size_t i = 0; i < ann.as_path.size(); ++i) {
+                if (i) pathss << ", ";
+                pathss << ann.as_path[i];
+            }
+            pathss << ')';
+            ofs << node.ASN << ',' << prefix << ",\"" << pathss.str() << "\"\n";
+        }
+    }
+
+    if (!ofs) throw std::runtime_error("Error while writing CSV file: " + filePath);
 }
 
 bool ASNetwork::addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn) {

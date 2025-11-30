@@ -99,4 +99,9 @@ public:
     // performing AS-PATH loop checks. Export rules are minimal (don't send
     // back to the AS the announcement came from).
     void propagateAnnouncement(const Announcement &ann);
+
+    // Dump installed routes for every AS into a CSV file with columns:
+    // `asn,prefix,as_path` where `as_path` is the space-separated AS-PATH.
+    // The method throws on file I/O errors.
+    void dumpInstalledRoutesCSV(const std::string &filePath) const;
 };
