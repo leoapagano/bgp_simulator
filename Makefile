@@ -1,12 +1,13 @@
 CC = c++
-CFLAGS = -Wall -Wextra -std=c++17 -lcurl -lbz2 -I include/
+CFLAGS = -Wall -Wextra -std=c++17 -I include/
+LDFLAGS = -lcurl -lbz2
 TARGET = ./bgp_simulator
 SRC = src/*.cpp
 
 all: $(TARGET)
 
 $(TARGET): $(SRC)
-	$(CC) $(CFLAGS) -o $(TARGET) $(SRC)
+	$(CC) $(CFLAGS) -o $(TARGET) $(SRC) $(LDFLAGS)
 
 test:
 	pytest
