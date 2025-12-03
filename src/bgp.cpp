@@ -52,7 +52,8 @@ void BGP::processReceived() {
             bool bestIsBetter = false;
             // Implicit withdrawal/update: if the new best candidate comes from
             // the same neighbor as the current route, we must update (replace) it.
-            if (best.next_hop == cur.next_hop) {
+            // The current route's as_path[1] is the neighbor ASN (as_path[0] is my_asn).
+            if (cur.as_path.size() >= 2 && cur.as_path[1] == best.next_hop) {
                 bestIsBetter = true;
             } else {
                 int bestRel = relRank(best.received_from);
@@ -137,7 +138,7 @@ void BGP::processAndInstallAll(uint32_t my_asn) {
             const Announcement &cur = it->second;
             const Announcement &bestCand = candidates[best_idx];
 
-            if (bestCand.next_hop == cur.next_hop) {
+            if (cur.as_path.size() >= 2 && cur.as_path[1] == bestCand.next_hop) {
                 shouldInstall = true;
             } else {
                 int bestRel = relRank(bestCand.received_from);
