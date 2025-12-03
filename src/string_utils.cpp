@@ -1,5 +1,6 @@
 #include "string_utils.h"
 #include <cctype>
+#include <limits>
 
 std::string strip(const std::string &s) {
     size_t start = 0;
