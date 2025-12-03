@@ -41,3 +41,6 @@ def test_bench_prefix(tmp_path):
 
 def test_bench_subprefix(tmp_path):
     _bench_test(tmp_path, "subprefix")
+
+def test_bench_tiny1(tmp_path):
+    _bench_test(tmp_path, "tiny1")
