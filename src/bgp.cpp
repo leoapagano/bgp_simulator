@@ -88,17 +88,49 @@ void BGP::processAndInstallAll(uint32_t my_asn) {
         int best_idx = selectBestIndex(candidates);
         Announcement chosen = candidates[best_idx];
 
-        // Prepend my_asn to AS-PATH
-        std::vector<uint32_t> new_path;
-        new_path.push_back(my_asn);
-        new_path.insert(new_path.end(), chosen.as_path.begin(), chosen.as_path.end());
-        chosen.as_path = std::move(new_path);
 
-        // Set next_hop to this AS (we are storing it)
-        chosen.next_hop = my_asn;
+        // Before installing, compare chosen candidate (without the local prepend)
+        // against any existing installed route and only install if better.
+        bool shouldInstall = true;
+        auto relRank = [](ReceivedFrom r) -> int {
+            switch (r) {
+                case ReceivedFrom::ORIGIN: return 4;
+                case ReceivedFrom::CUSTOMER: return 3;
+                case ReceivedFrom::PEER: return 2;
+                case ReceivedFrom::PROVIDER: return 1;
+                default: return 0;
+            }
+        };
 
-        // Install into local RIB (ignore conflicts)
-        local_rib[prefix] = chosen;
+        auto it = local_rib.find(prefix);
+        if (it != local_rib.end()) {
+            const Announcement &cur = it->second;
+            const Announcement &bestCand = candidates[best_idx];
+            int bestRel = relRank(bestCand.received_from);
+            int curRel = relRank(cur.received_from);
+            if (bestRel != curRel) {
+                shouldInstall = bestRel > curRel;
+            } else if (bestCand.as_path.size() != cur.as_path.size()) {
+                shouldInstall = bestCand.as_path.size() < cur.as_path.size();
+            } else {
+                shouldInstall = bestCand.next_hop < cur.next_hop;
+            }
+        }
+
+        if (shouldInstall) {
+            // Prepend my_asn to AS-PATH
+            std::vector<uint32_t> new_path;
+            new_path.push_back(my_asn);
+            new_path.insert(new_path.end(), chosen.as_path.begin(), chosen.as_path.end());
+            chosen.as_path = std::move(new_path);
+
+            // Set next_hop to this AS (we are storing it)
+            chosen.next_hop = my_asn;
+
+            // Install into local RIB
+            local_rib[prefix] = chosen;
+
+        }
 
         // Clear candidates for this prefix
         candidates.clear();
@@ -139,6 +171,7 @@ int BGP::selectBestIndex(const std::vector<Announcement> &candidates) const {
     };
 
     int best = 0;
+
     for (size_t i = 1; i < candidates.size(); ++i) {
         const Announcement &a = candidates[i];
         const Announcement &b = candidates[best];
