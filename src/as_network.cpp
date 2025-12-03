@@ -27,23 +27,35 @@ void ASNetwork::dumpInstalledRoutesCSV(const std::string &filePath) const {
     // Header
     ofs << "asn,prefix,as_path\n";
 
-    // Iterate over all AS nodes and dump installed prefixes from their BGP policy
-    for (const AS &node : nodes) {
+    // Dump entries in order by ASN starting from 1 and ascending.
+    // Determine maximum ASN present so we can iterate from 1..max_asn
+    uint32_t max_asn = 0;
+    for (const AS &n : nodes) if (n.ASN > max_asn) max_asn = n.ASN;
+
+    for (uint32_t asn = 1; asn <= max_asn; ++asn) {
+        auto it = asn_to_index.find(asn);
+        if (it == asn_to_index.end()) continue;
+        const AS &node = nodes[it->second];
         if (!node.policy) continue;
         const BGP *bgp = dynamic_cast<const BGP*>(node.policy);
         if (!bgp) continue;
 
-        for (const auto &prefix : bgp->listLocalPrefixes()) {
-            Announcement ann = bgp->getLocal(prefix);
-            std::ostringstream pathss;
-            pathss << '(';
-            for (size_t i = 0; i < ann.as_path.size(); ++i) {
-                if (i) pathss << ", ";
-                pathss << ann.as_path[i];
+        {
+            // collect prefixes and sort them so CSV rows are ordered by prefix
+            std::vector<std::string> prefixes = bgp->listLocalPrefixes();
+            std::sort(prefixes.begin(), prefixes.end());
+            for (const auto &prefix : prefixes) {
+                Announcement ann = bgp->getLocal(prefix);
+                std::ostringstream pathss;
+                pathss << '(';
+                for (size_t i = 0; i < ann.as_path.size(); ++i) {
+                    if (i) pathss << ", ";
+                    pathss << ann.as_path[i];
+                }
+                if (ann.as_path.size() == 1) pathss << ",";
+                pathss << ')';
+                ofs << node.ASN << ',' << prefix << ",\"" << pathss.str() << "\"\n";
             }
-            if (ann.as_path.size() == 1) pathss << ",";
-            pathss << ')';
-            ofs << node.ASN << ',' << prefix << ",\"" << pathss.str() << "\"\n";
         }
     }
 
