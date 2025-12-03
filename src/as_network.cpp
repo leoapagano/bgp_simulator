@@ -41,6 +41,7 @@ void ASNetwork::dumpInstalledRoutesCSV(const std::string &filePath) const {
                 if (i) pathss << ", ";
                 pathss << ann.as_path[i];
             }
+            if (ann.as_path.size() == 1) pathss << ",";
             pathss << ')';
             ofs << node.ASN << ',' << prefix << ",\"" << pathss.str() << "\"\n";
         }
