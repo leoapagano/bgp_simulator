@@ -14,9 +14,7 @@ On Linux, use your system package manager to install `libcurl`. Consult your dis
 This project also requires `bzip2` to be installed, but both every major Linux distribution and macOS include it. (Also note that this project is not supported or tested to run on Windows.)
 
 ### Usage
-Build and run the simulator. The program now requires you to supply relationships
-and announcements via files. You must provide either `--relationships <file>`
-or `-d|--download` (to fetch CAIDA), and you must provide `--announcements <file>`.
+Build and run the simulator. The program now requires you to supply relationships and announcements via files. You must provide either `--relationships <file>` or `-d|--download` (to fetch the AS Graph from CAIDA), and you must provide `--announcements <file>`.
 
 Examples:
 
@@ -57,7 +55,6 @@ pip install -r requirements.txt
 ```
 
 Then, simply run `make test`.
-
 
 ### IMPORTANT DISCLAIMER
 The reason for this repository being published is so that it may serve as a) personal reference, and b) proof that I understand the concepts taught in the course. <u>As such, I do not condone plagarism or academic misconduct in any way</u>. Do not clone, reproduce, or steal the code in this repository, as that is plagarism.
