@@ -7,6 +7,16 @@ void BGP::receiveAnnouncement(const Announcement &ann) {
     received_queue[ann.prefix].push_back(ann);
 }
 
+void ROV::receiveAnnouncement(const Announcement &ann) {
+    // If the announcement is marked as invalid according to origin validation,
+    // drop it silently (do not enqueue, install, or propagate).
+    if (ann.rov_invalid) {
+        return;
+    }
+    // Otherwise, behave like vanilla BGP.
+    BGP::receiveAnnouncement(ann);
+}
+
 void BGP::processReceived() {
     // For each prefix with candidates, select the best and install if better.
     for (auto &kv : received_queue) {

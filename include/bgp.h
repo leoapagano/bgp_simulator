@@ -55,3 +55,14 @@ private:
     // Returns index into vector (or -1 if none).
     int selectBestIndex(const std::vector<Announcement> &candidates) const;
 };
+
+// ROV-enabled policy: extends BGP by dropping any received announcement that
+// is marked `rov_invalid == true`. This prevents installing or propagating
+// invalid-origin announcements on ASes that perform ROV.
+class ROV : public BGP {
+public:
+    ROV() = default;
+    ~ROV() override = default;
+
+    void receiveAnnouncement(const Announcement &ann) override;
+};

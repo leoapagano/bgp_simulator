@@ -178,7 +178,7 @@ static bool readAnnouncementsCSV(const std::string &path, std::vector<Announceme
             }
         }
         auto parts = split(line, ',');
-        if (parts.size() < 2) {
+        if (parts.size() < 3) {
             err = "invalid announcements CSV line: '" + line + "'";
             return false;
         }
@@ -189,9 +189,15 @@ static bool readAnnouncementsCSV(const std::string &path, std::vector<Announceme
             return false;
         }
         std::string prefix = parts[1];
+        // Parse optional rov_invalid flag (third column). Accept True/False/1/0 (case-insensitive).
+        bool rov_invalid = false;
+        std::string val = parts[2];
+        std::transform(val.begin(), val.end(), val.begin(), [](unsigned char c){ return std::tolower(c); });
+        if (val == "true" || val == "1" || val == "t") rov_invalid = true;
+        else rov_invalid = false;
         // choose address family by presence of ':'
         AddressFamily af = (prefix.find(':') != std::string::npos) ? AddressFamily::IPV6 : AddressFamily::IPV4;
-        out.emplace_back(prefix, af, static_cast<uint32_t>(seed_asn), ReceivedFrom::ORIGIN);
+        out.emplace_back(prefix, af, static_cast<uint32_t>(seed_asn), ReceivedFrom::ORIGIN, rov_invalid);
         out_asns.push_back(static_cast<uint32_t>(seed_asn));
     }
     if (out.empty()) {
@@ -360,14 +366,25 @@ int main(int argc, char **argv) {
             }
         }
 
-        // Optional: read ROV ASNs file (not used yet)
+        // Optional: read ROV ASNs file and enforce ROV policies on listed ASNs
         if (!rovPath.empty()) {
             std::vector<uint32_t> rov_asns;
             std::string rov_err;
             if (!readROVASNsCSV(rovPath, rov_asns, rov_err)) {
                 std::cerr << "Warning: failed to read ROV ASNs file: " << rov_err << "\n";
             } else {
-                std::cout << "Read " << rov_asns.size() << " ROV ASN entries (not enforced yet)\n";
+                std::cout << "Read " << rov_asns.size() << " ROV ASN entries. Enforcing ROV on those ASes.\n";
+                // Ensure each listed ASN exists and assign an ROV policy
+                for (uint32_t rasn : rov_asns) {
+                    as_network.addAS(rasn);
+                    auto it = as_network.asn_to_index.find(rasn);
+                    if (it == as_network.asn_to_index.end()) continue;
+                    uint32_t idx = it->second;
+                    AS &node = as_network.nodes[idx];
+                    // Replace any existing policy with an ROV instance
+                    if (node.policy) delete node.policy;
+                    node.policy = new ROV();
+                }
             }
         }
 

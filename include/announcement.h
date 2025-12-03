@@ -34,6 +34,9 @@ struct Announcement {
     std::vector<uint32_t> as_path;
     uint32_t next_hop;
     ReceivedFrom received_from;
+    // Attribute indicating whether this announcement is considered invalid
+    // (e.g., according to ROV-based origin validation). Defaults to false.
+    bool rov_invalid = false;
 
     // Default constructor to allow container operations (map/operator[]).
     Announcement()
@@ -41,7 +44,8 @@ struct Announcement {
 
     // Construct an initial announcement originated by `origin_asn`.
     Announcement(const std::string &prefix, AddressFamily af, uint32_t origin_asn,
-                 ReceivedFrom received_from = ReceivedFrom::UNKNOWN);
+                 ReceivedFrom received_from = ReceivedFrom::UNKNOWN,
+                 bool rov_invalid = false);
 
     // Add a hop to the announcement when a new AS receives it. `from_asn`
     // is the ASN that sent the announcement to this AS. This appends the
