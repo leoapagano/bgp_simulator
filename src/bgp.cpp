@@ -84,14 +84,11 @@ void BGP::processAndInstallAll(uint32_t my_asn) {
         std::vector<Announcement> &candidates = kv.second;
         if (candidates.empty()) continue;
 
-        // Select the best candidate according to selection rules.
-        int best_idx = selectBestIndex(candidates);
-        Announcement chosen = candidates[best_idx];
-
-
-        // Before installing, compare chosen candidate (without the local prepend)
-        // against any existing installed route and only install if better.
-        bool shouldInstall = true;
+        // Select the best candidate according to selection rules, but
+        // ignore any candidate whose AS-PATH already contains `my_asn`.
+        // This prevents forming AS-PATH loops by re-installing routes
+        // that were learned via this AS.
+        int best_idx = -1;
         auto relRank = [](ReceivedFrom r) -> int {
             switch (r) {
                 case ReceivedFrom::ORIGIN: return 4;
@@ -101,6 +98,33 @@ void BGP::processAndInstallAll(uint32_t my_asn) {
                 default: return 0;
             }
         };
+
+        auto isBetter = [&](const Announcement &a, const Announcement &b) {
+            int ra = relRank(a.received_from);
+            int rb = relRank(b.received_from);
+            if (ra != rb) return ra > rb;
+            if (a.as_path.size() != b.as_path.size()) return a.as_path.size() < b.as_path.size();
+            return a.next_hop < b.next_hop;
+        };
+
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            const Announcement &cand = candidates[i];
+            // skip candidates that would create a loop
+            if (std::find(cand.as_path.begin(), cand.as_path.end(), my_asn) != cand.as_path.end()) continue;
+            if (best_idx == -1 || isBetter(cand, candidates[best_idx])) best_idx = static_cast<int>(i);
+        }
+
+        if (best_idx == -1) {
+            // No valid candidate (all would form loops) -> skip
+            candidates.clear();
+            continue;
+        }
+
+        Announcement chosen = candidates[best_idx];
+
+        // Before installing, compare chosen candidate (without the local prepend)
+        // against any existing installed route and only install if better.
+        bool shouldInstall = true;
 
         auto it = local_rib.find(prefix);
         if (it != local_rib.end()) {
@@ -129,7 +153,6 @@ void BGP::processAndInstallAll(uint32_t my_asn) {
 
             // Install into local RIB
             local_rib[prefix] = chosen;
-
         }
 
         // Clear candidates for this prefix

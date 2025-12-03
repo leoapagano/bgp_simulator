@@ -207,8 +207,15 @@ void ASNetwork::propagateAnnouncement(const Announcement &ann) {
 
     // Helper to determine relationship when sending from `sender` to `neighbor_asn`.
     auto relationForSend = [&](const AS &sender, uint32_t neighbor_asn) -> ReceivedFrom {
+        // When `sender` advertises to `neighbor_asn`, the neighbor receives
+        // the route and its relationship is the inverse of how `sender`
+        // stored the neighbor: if `neighbor_asn` is listed in
+        // `sender.providers` then the neighbor is a provider of `sender`,
+        // so the neighbor receives the route from a CUSTOMER.
         if (std::find(sender.providers.begin(), sender.providers.end(), neighbor_asn) != sender.providers.end())
             return ReceivedFrom::CUSTOMER;
+        // Conversely, if `neighbor_asn` is in `sender.customers`, the
+        // neighbor is a customer and thus receives the route from a PROVIDER.
         if (std::find(sender.customers.begin(), sender.customers.end(), neighbor_asn) != sender.customers.end())
             return ReceivedFrom::PROVIDER;
         if (std::find(sender.peers.begin(), sender.peers.end(), neighbor_asn) != sender.peers.end())
@@ -230,6 +237,7 @@ void ASNetwork::propagateAnnouncement(const Announcement &ann) {
                 Announcement out = bgp->getLocal(prefix);
                 // set next_hop to sender
                 out.next_hop = node.ASN;
+                ReceivedFrom learned_via = out.received_from;
                 // send to providers
                 for (uint32_t prov_asn : node.providers) {
                     auto it = asn_to_index.find(prov_asn);
@@ -237,8 +245,20 @@ void ASNetwork::propagateAnnouncement(const Announcement &ann) {
                     AS &prov = nodes[it->second];
                     if (!prov.policy) prov.policy = new BGP();
                     Announcement copy = out;
-                    copy.received_from = relationForSend(node, prov_asn);
+                    ReceivedFrom neighbor_rel = relationForSend(node, prov_asn);
+                    copy.received_from = neighbor_rel;
                     copy.next_hop = node.ASN;
+                    // Export policy: do not send routes learned from a peer or
+                    // provider to non-customers. Only routes learned from a
+                    // customer (or originated locally) are exported to
+                    // providers/peers.
+                    if ((learned_via == ReceivedFrom::PEER || learned_via == ReceivedFrom::PROVIDER) &&
+                        (std::find(node.customers.begin(), node.customers.end(), prov_asn) == node.customers.end())) {
+                        continue;
+                    }
+                    // Do not advertise to a neighbor that is already present
+                    // in the AS-PATH (prevents creating AS-PATH loops).
+                    if (std::find(copy.as_path.begin(), copy.as_path.end(), prov.ASN) != copy.as_path.end()) continue;
                     prov.policy->receiveAnnouncement(copy);
                 }
             }
@@ -262,14 +282,21 @@ void ASNetwork::propagateAnnouncement(const Announcement &ann) {
                 for (auto &prefix : bgp->listLocalPrefixes()) {
                     Announcement out = bgp->getLocal(prefix);
                     out.next_hop = node.ASN;
+                    ReceivedFrom learned_via = out.received_from;
                     for (uint32_t prov_asn : node.providers) {
                         auto it = asn_to_index.find(prov_asn);
                         if (it == asn_to_index.end()) continue;
                         AS &prov = nodes[it->second];
                         if (!prov.policy) prov.policy = new BGP();
                         Announcement copy = out;
-                        copy.received_from = relationForSend(node, prov_asn);
+                        ReceivedFrom neighbor_rel = relationForSend(node, prov_asn);
+                        copy.received_from = neighbor_rel;
                         copy.next_hop = node.ASN;
+                        if ((learned_via == ReceivedFrom::PEER || learned_via == ReceivedFrom::PROVIDER) &&
+                            (std::find(node.customers.begin(), node.customers.end(), prov_asn) == node.customers.end())) {
+                            continue;
+                        }
+                        if (std::find(copy.as_path.begin(), copy.as_path.end(), prov.ASN) != copy.as_path.end()) continue;
                         prov.policy->receiveAnnouncement(copy);
                     }
                 }
@@ -286,15 +313,24 @@ void ASNetwork::propagateAnnouncement(const Announcement &ann) {
         for (auto &prefix : bgp->listLocalPrefixes()) {
             Announcement out = bgp->getLocal(prefix);
             out.next_hop = node.ASN;
+            ReceivedFrom learned_via = out.received_from;
             for (uint32_t peer_asn : node.peers) {
                 auto it = asn_to_index.find(peer_asn);
                 if (it == asn_to_index.end()) continue;
                 AS &peer = nodes[it->second];
                 if (!peer.policy) peer.policy = new BGP();
-                Announcement copy = out;
-                copy.received_from = relationForSend(node, peer_asn);
-                copy.next_hop = node.ASN;
-                peer.policy->receiveAnnouncement(copy);
+                        Announcement copy = out;
+                        ReceivedFrom neighbor_rel = relationForSend(node, peer_asn);
+                        copy.received_from = neighbor_rel;
+                        copy.next_hop = node.ASN;
+                        // Export rules: do not export routes learned from a peer
+                        // or provider to peers (only to customers allowed).
+                        if ((learned_via == ReceivedFrom::PEER || learned_via == ReceivedFrom::PROVIDER) &&
+                            (std::find(node.customers.begin(), node.customers.end(), peer_asn) == node.customers.end())) {
+                            continue;
+                        }
+                        if (std::find(copy.as_path.begin(), copy.as_path.end(), peer_asn) != copy.as_path.end()) continue;
+                        peer.policy->receiveAnnouncement(copy);
             }
         }
     }
@@ -327,6 +363,10 @@ void ASNetwork::propagateAnnouncement(const Announcement &ann) {
                     Announcement copy = out;
                     copy.received_from = relationForSend(node, cust_asn);
                     copy.next_hop = node.ASN;
+                    // Sending to customers is always allowed (customers import
+                    // routes from providers/peers/customers), but still avoid
+                    // advertising to ASNs already in the path.
+                    if (std::find(copy.as_path.begin(), copy.as_path.end(), cust_asn) != copy.as_path.end()) continue;
                     cust.policy->receiveAnnouncement(copy);
                 }
             }
