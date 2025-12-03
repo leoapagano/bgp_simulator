@@ -50,3 +50,6 @@ def test_bench_tiny2(tmp_path):
 
 def test_bench_tiny3(tmp_path):
     _bench_test(tmp_path, "tiny3")
+
+def test_bench_tiny_rov(tmp_path):
+    _bench_test(tmp_path, "tiny-rov")
