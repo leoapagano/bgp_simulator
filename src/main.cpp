@@ -10,7 +10,6 @@
 #include <fstream>
 
 #include "as_network.h"
-#include "caida_dl.h"
 #include "string_utils.h"
 #include "announcement.h"
 #include "bgp.h"
@@ -99,37 +98,30 @@ static bool parseInputLine(const std::string &line, ASNetwork &as_network, std::
     return true;
 }
 
-// Downloads the most recent ASN dataset published by CAIDA.
-// Source: https://publicdata.caida.org/datasets/as-relationships/serial-2/
-// Returns its contents as a C++ string of the form:
-// "0|1|2|bgp 3|4|1|mlp,bgp" etc.
-static std::string DownloadFromCAIDA() {
-	// Determine latest CAIDA URL to fetch from
-	std::string latest_url = get_latest_caida_serial2_url();
-	std::cout << "Downloading latest CAIDA dataset from:\n\t" << latest_url << std::endl;
-	
-	// Fetch and return latest dataset
-    return download_caida_dataset(latest_url);
-}
-
 // Print usage information to stdout.
 // Parameters:
 //  - prog: program name (typically argv[0]) used in usage text
 static void printUsage(const char *prog) {
     std::cout << "Usage:\n"
-              << "  " << prog << " --relationships <file> --announcements <file> [--rov-asns <file>] [--output <file>]\n"
-              << "  " << prog << " -d|--download --announcements <file> [--rov-asns <file>] [--output <file>]\n\n"
+              << "  " << prog << " --relationships <file> --announcements <file> [--rov-asns <file>] [--output <file>]\n\n"
               << "Options:\n"
-              << "  --relationships <file>   Read relationships from file (required unless -d)\n"
-              << "  -d, --download           Download latest CAIDA dataset (alternate to --relationships)\n"
+              << "  --relationships <file>   Read relationships from file (required)\n"
               << "  --announcements <file>   CSV file with announcements (required)\n"
-              << "  --rov-asns <file>        Optional CSV file with ROV ASN list\n"
-              << "  -o, --output <file>      Output CSV file for RIBs (default: ribs.csv)\n\n"
+              << "  --rov-asns <file>        CSV file with ROV ASN list (optional)\n"
+              << "  -o, --output <file>      Output CSV file for RIBs (optional, default: ribs.csv)\n\n"
               << "Relationships file format: each line is 'int|int|int|string' (example):\n"
               << "  1|11537|0|bgp\n"
-              << "Announcements CSV format (header optional):\n"
+              << "  2|3451|-1|bgp\n"
+              << "  ...\n"
+              << "Announcements CSV format:\n"
               << "  seed_asn,prefix,rov_invalid\n"
-              << "  1,10.0.0.0/24,False\n";
+              << "  1,10.1.0.0/24,False\n"
+              << "  2,10.2.0.0/16,True\n"
+              << "  ...\n"
+              << "ROV ASNs file format (list of ints):\n"
+              << "  101\n"
+              << "  202\n"
+              << "  ...\n";
 }
 
 // Read the entire file into a string. Returns true on success.
@@ -225,11 +217,12 @@ static bool readROVASNsCSV(const std::string &path, std::vector<uint32_t> &out, 
     return true;
 }
 
-// Program entry point: handles CLI flags, interactive input, and download mode.
+// Program entry point: handles CLI flags and file-based input.
 // Recognized flags:
-//  -d, --download		use the CAIDA download (DownloadFromCAIDA())
-//  -i, --input <line>	parse the provided single-line input
-//  (no args)			interactive mode; read exactly one line from stdin
+//  --relationships <file>      read relationships from file (required)
+//  --announcements <file>      CSV file with announcements (required)
+//  --rov-asns <file>           optional CSV file with ROV ASN list
+//  -o, --output <file>         output CSV file for RIBs
 int main(int argc, char **argv) {
     try {
         // Handle help flag immediately and exit
@@ -240,7 +233,6 @@ int main(int argc, char **argv) {
 
         // Prepare variables used across modes
         std::string inputLine;
-        bool useDownload = false;
         std::string relationshipsPath;
         std::string announcementsPath;
         std::string rovPath;
@@ -249,9 +241,7 @@ int main(int argc, char **argv) {
         // --- Parse command-line arguments ---
         for (int i = 1; i < argc; ++i) {
             std::string a = argv[i];
-            if (a == "-d" || a == "--download") {
-                useDownload = true;
-            } else if (a == "--relationships") {
+            if (a == "--relationships") {
                 if (i + 1 >= argc) {
                     std::cerr << "Error: missing argument for --relationships\n";
                     printUsage(argv[0]);
@@ -290,8 +280,8 @@ int main(int argc, char **argv) {
         }
 
         // Validate required flags
-        if (!useDownload && relationshipsPath.empty()) {
-            std::cerr << "Error: either --relationships <file> or -d/--download must be specified\n";
+        if (relationshipsPath.empty()) {
+            std::cerr << "Error: --relationships <file> is required\n";
             printUsage(argv[0]);
             return 2;
         }
@@ -301,37 +291,25 @@ int main(int argc, char **argv) {
             return 2;
         }
 
-        // Load relationships (from file or download)
-        if (useDownload) {
-            inputLine = DownloadFromCAIDA();
-            std::cout << "Downloaded input (length=" << inputLine.size() << ")\n";
-        } else {
-            std::string errf;
-            if (!readFileToString(relationshipsPath, inputLine, errf)) {
-                std::cerr << "Failed to read relationships file: " << errf << "\n";
-                return 2;
-            }
+        // Load relationships from file
+        std::string errf;
+        if (!readFileToString(relationshipsPath, inputLine, errf)) {
+            std::cerr << "Failed to read relationships file: " << errf << "\n";
+            return 2;
         }
 
         // --- Basic input presence check ---
-        if (inputLine.empty() && !useDownload) {
+        if (inputLine.empty()) {
             std::cerr << "Error: empty input.\n";
             return 4;
         }
 
         // --- Parse and validate input ---
-        // We parse downloaded input as well so we can operate on `entries` and
-        // print them. If downloaded input somehow fails validation, emit a
-        // warning and fall back to printing the raw downloaded payload.
         ASNetwork as_network;
         std::string err;
         if (!parseInputLine(inputLine, as_network, err)) {
-            if (useDownload) {
-                std::cerr << "Warning: downloaded input failed validation: " << err << "\n";
-            } else {
-                std::cerr << "Input validation error: " << err << "\n";
-                return 5;
-            }
+            std::cerr << "Input validation error: " << err << "\n";
+            return 5;
         }
 
         // --- Validate graph ---

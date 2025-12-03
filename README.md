@@ -1,33 +1,14 @@
 # BGP Simulator
 This is a simple C++ based BGP simulator I wrote for my CSE 3150 Course Project.
 
-### Dependencies
-
-This project requires `libcurl` to be installed on your system. On macOS, use [brew](https://brew.sh/) to install it:
-
-```
-brew install curl
-```
-
-On Linux, use your system package manager to install `libcurl`. Consult your distribution's relevant documentation for instructions on how to do this.
-
-This project also requires `bzip2` to be installed, but both every major Linux distribution and macOS include it. (Also note that this project is not supported or tested to run on Windows.)
-
 ### Usage
-Build and run the simulator. The program now requires you to supply relationships and announcements via files. You must provide either `--relationships <file>` or `-d|--download` (to fetch the AS Graph from CAIDA), and you must provide `--announcements <file>`.
+Build and run the simulator. The program requires you to supply relationships and announcements via files. You must provide `--relationships <file>` and `--announcements <file>`.
 
 Examples:
 
 ```shell
 make
 ./bgp_simulator --relationships rel.txt --announcements anns.csv
-```
-
-To download the latest CAIDA relationships instead of supplying a file:
-
-```shell
-make
-./bgp_simulator --download --announcements anns.csv
 ```
 
 With optional ROV ASNs and custom output path:
