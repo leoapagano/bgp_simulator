@@ -50,14 +50,20 @@ void BGP::processReceived() {
             };
 
             bool bestIsBetter = false;
-            int bestRel = relRank(best.received_from);
-            int curRel = relRank(cur.received_from);
-            if (bestRel != curRel) {
-                bestIsBetter = bestRel > curRel;
-            } else if (best.as_path.size() != cur.as_path.size()) {
-                bestIsBetter = best.as_path.size() < cur.as_path.size();
+            // Implicit withdrawal/update: if the new best candidate comes from
+            // the same neighbor as the current route, we must update (replace) it.
+            if (best.next_hop == cur.next_hop) {
+                bestIsBetter = true;
             } else {
-                bestIsBetter = best.next_hop < cur.next_hop;
+                int bestRel = relRank(best.received_from);
+                int curRel = relRank(cur.received_from);
+                if (bestRel != curRel) {
+                    bestIsBetter = bestRel > curRel;
+                } else if (best.as_path.size() != cur.as_path.size()) {
+                    bestIsBetter = best.as_path.size() < cur.as_path.size();
+                } else {
+                    bestIsBetter = best.next_hop < cur.next_hop;
+                }
             }
 
             if (bestIsBetter) {
@@ -130,14 +136,19 @@ void BGP::processAndInstallAll(uint32_t my_asn) {
         if (it != local_rib.end()) {
             const Announcement &cur = it->second;
             const Announcement &bestCand = candidates[best_idx];
-            int bestRel = relRank(bestCand.received_from);
-            int curRel = relRank(cur.received_from);
-            if (bestRel != curRel) {
-                shouldInstall = bestRel > curRel;
-            } else if (bestCand.as_path.size() != cur.as_path.size()) {
-                shouldInstall = bestCand.as_path.size() < cur.as_path.size();
+
+            if (bestCand.next_hop == cur.next_hop) {
+                shouldInstall = true;
             } else {
-                shouldInstall = bestCand.next_hop < cur.next_hop;
+                int bestRel = relRank(bestCand.received_from);
+                int curRel = relRank(cur.received_from);
+                if (bestRel != curRel) {
+                    shouldInstall = bestRel > curRel;
+                } else if (bestCand.as_path.size() != cur.as_path.size()) {
+                    shouldInstall = bestCand.as_path.size() < cur.as_path.size();
+                } else {
+                    shouldInstall = bestCand.next_hop < cur.next_hop;
+                }
             }
         }
 

@@ -151,7 +151,7 @@ std::vector<std::vector<uint32_t>> ASNetwork::computePropagationRanks() {
             if (it == asn_to_index.end()) continue;
             uint32_t pidx = it->second;
             uint32_t desired = r + 1;
-            if (nodes[pidx].propagation_rank == UNASSIGNED || nodes[pidx].propagation_rank > desired) {
+            if (nodes[pidx].propagation_rank == UNASSIGNED || nodes[pidx].propagation_rank < desired) {
                 nodes[pidx].propagation_rank = desired;
                 q.push(pidx);
             }
