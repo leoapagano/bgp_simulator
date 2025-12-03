@@ -47,6 +47,17 @@ File formats:
 
 The output RIB CSV defaults to `ribs.csv` when `--output` is not specified.
 
+### Testing
+To get started, install pytest dependencies:
+
+```shell
+python3 -m venv ./venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+Then, simply run `make test`.
+
 
 ### IMPORTANT DISCLAIMER
 The reason for this repository being published is so that it may serve as a) personal reference, and b) proof that I understand the concepts taught in the course. <u>As such, I do not condone plagarism or academic misconduct in any way</u>. Do not clone, reproduce, or steal the code in this repository, as that is plagarism.

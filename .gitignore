@@ -263,5 +263,5 @@ __marimo__/
 # Binary
 bgp_simulator
 
-# Input/output files
-*.csv
+# Output file
+ribs.csv
