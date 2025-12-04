@@ -1,14 +1,13 @@
 #pragma once
 #include <cstdint>
 #include <string>
-#include <vector>
+#include <unordered_map>
 
 #include "announcement.h"
 
 // Representation of a single Autonomous System (AS) in the network.
 // Note that we do not directly create ASes; we create an ASNetwork and add to it instead.
 struct AS {
-    uint32_t ASN;
     std::vector<uint32_t> providers;
     std::vector<uint32_t> customers;
     std::vector<uint32_t> peers;
@@ -19,12 +18,9 @@ struct AS {
 // The network keeps a compact index-based node list (`nodes`) to keep track of ASes.
 class ASNetwork {
 public:
-    // Node list indexed by compact integer ID.
-    // Each entry is an `AS` storing adjacency lists as ASNs (not indices).
-    std::vector<AS> nodes;
-
-    // Mapping from ASN -> compact index in `nodes`.
-    std::unordered_map<uint32_t, uint32_t> asn_to_index;
+    // Map from ASN to AS structure.
+    // Each entry is an `AS` storing adjacency lists as ASNs.
+    std::unordered_map<uint32_t, AS> nodes;
 
     // Add the given ASN to the network if it is not already present.
     // Parameters:
