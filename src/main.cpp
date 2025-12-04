@@ -298,29 +298,29 @@ int main(int argc, char **argv) {
             std::string rov_asns_str;
             readFileToString(input.rovASNsPath, rov_asns_str);
             readROVASNsCSV(rov_asns_str, rov_asns);
+            std::cout << rov_asns.size() << " nodes have ROV enabled." << std::endl;
         }
 
         // --- AS Network construction ---
         // Validate relationships file text & build graph
+        std::cout << "Building AS Network..." << std::endl;
         ASNetwork as_network;
         std::string err;
         parseRelationships(relationships, as_network, rov_asns);
 		// Check for cycles
-        std::cout << "AS Graph built successfully with " << as_network.nodes.size() << " nodes!\n";
-        std::cout << "Ensuring AS Graph has no cycles...";
         if (as_network.graphHasProviderCustomerCycle()) {
-            std::cout << std::endl;
-            throw std::runtime_error("Cycle found in newly built AS Graph. Aborting!");
-        } else {
-            std::cout << "no cycles found!" << std::endl;;
+            throw std::runtime_error("cycle found in newly built AS Network");
         }
+        std::cout << "No cycles found. AS Network built successfully with " << as_network.nodes.size() << " nodes!" << std::endl;
 
         // --- Propagate announcements ---
+        int n = 1;
         for (auto &ann : announcements) {
-            std::cout << "Seeding announcement: " << ann.toString() << std::endl;
+            std::cout << "Seeding announcement " << n << " of " << announcements.size() << ": " << ann.toString() << std::endl;
             as_network.propagateAnnouncement(ann);
-            std::cout << "Done seeding!" << std::endl;
+            n++;
         }
+        std::cout << "Done seeding!" << std::endl;
 
         // --- Dump output to CSV ---
         std::string csv_output = as_network.dumpInstalledRoutesCSV();
