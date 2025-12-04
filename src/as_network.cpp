@@ -10,6 +10,68 @@
 
 // The rest of this file has been gutted and will be reimplemented shortly.
 
+std::string AS::to_string() const {
+    bool first;
+    std::ostringstream out;
+
+    // Providers
+    out << "\tProviders: [";
+    first = true;
+    for (const uint32_t provider : providers) {
+        if (first) {
+            first = false;
+        } else {
+            out << ", ";
+        }
+        out << provider;
+    }
+    out << "]" << std::endl;
+
+    // Customers
+    out << "\tCustomers: [";
+    first = true;
+    for (const uint32_t customer : customers) {
+        if (first) {
+            first = false;
+        } else {
+            out << ", ";
+        }
+        out << customer;
+    }
+    out << "]" << std::endl;
+
+    // Peers
+    out << "\tPeers: [";
+    first = true;
+    for (const uint32_t peer : peers) {
+        if (first) {
+            first = false;
+        } else {
+            out << ", ";
+        }
+        out << peer;
+    }
+    out << "]" << std::endl;
+
+    // ROV status
+    if (rov_enabled) {
+        out << "\tROV enabled" << std::endl;
+    }
+
+    return out.str();
+}
+
+std::string ASNetwork::to_string() const {
+    std::ostringstream out;
+
+    for (const auto& pair : nodes) {
+        out << "ASN " << pair.first << ":" << std::endl;
+        out << pair.second.to_string();
+    }
+
+    return out.str();
+}
+
 void ASNetwork::addAS(uint32_t asn, bool rov_enabled) {
     if (nodes.find(asn) != nodes.end()) return;
     AS entry;
