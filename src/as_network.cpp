@@ -19,13 +19,10 @@ void ASNetwork::addAS(uint32_t asn) {
     topo_position.push_back(idx);
 }
 
-void ASNetwork::dumpInstalledRoutesCSV(const std::string &filePath) const {
-    std::ofstream ofs(filePath);
-    if (!ofs) throw std::runtime_error("Failed to open CSV file for writing: " + filePath);
-
-    // Header
-    ofs << "asn,prefix,as_path\n";
-
+std::string ASNetwork::dumpInstalledRoutesCSV() const {
+    std::ostringstream oss;
+    // Write header
+    oss << "asn,prefix,as_path\n";
     // Dump entries in order by ASN starting from 1 and ascending.
     // Determine maximum ASN present so we can iterate from 1..max_asn
     uint32_t max_asn = 0;
@@ -53,12 +50,12 @@ void ASNetwork::dumpInstalledRoutesCSV(const std::string &filePath) const {
                 }
                 if (ann.as_path.size() == 1) pathss << ",";
                 pathss << ')';
-                ofs << node.ASN << ',' << prefix << ",\"" << pathss.str() << "\"\n";
+                oss << node.ASN << ',' << prefix << ",\"" << pathss.str() << "\"\n";
             }
         }
     }
 
-    if (!ofs) throw std::runtime_error("Error while writing CSV file: " + filePath);
+    return oss.str();
 }
 
 bool ASNetwork::addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn) {

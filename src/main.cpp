@@ -312,7 +312,8 @@ int main(int argc, char **argv) {
         }
 
         // --- Dump output to CSV ---
-        as_network.dumpInstalledRoutesCSV(outputPath);
+        std::string csv_output = as_network.dumpInstalledRoutesCSV();
+        writeStringToFile(outputPath, csv_output);
         std::cout << "CSV written to '" << outputPath << "'" << std::endl;
         return 0;
     } catch (const std::exception &ex) {
