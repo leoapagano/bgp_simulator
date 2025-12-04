@@ -11,16 +11,9 @@ enum class ReceivedFrom : uint8_t {
     PROVIDER
 };
 
-// Address family for a prefix in an Announcement.
-enum class AddressFamily : uint8_t {
-    IPV4 = 4,
-    IPV6 = 6
-};
-
 // Representation of a BGP announcement that travels through the AS network.
 // Fields:
 //  - `prefix`: textual CIDR (e.g. "8.8.8.0/24" or "2001:4860::/32")
-//  - `af`: address family (IPv4 or IPv6)
 //  - `as_path`: ordered list of ASNs seen so far (origin appears first at creation)
 //  - `next_hop`: ASN where the announcement was received from (initially origin)
 //  - `received_from`: relationship type describing how it was received
@@ -28,7 +21,6 @@ enum class AddressFamily : uint8_t {
 // DO NOT MUTATE ANNOUNCEMENTS! COPY THEM!
 struct Announcement {
     const std::string prefix;
-    const AddressFamily af;
     const std::vector<uint32_t> as_path;
     const uint32_t next_hop;
     const ReceivedFrom received_from;
@@ -38,12 +30,10 @@ struct Announcement {
     Announcement() = delete;
     Announcement(
         const std::string &prefix,
-        AddressFamily af,
         uint32_t origin_asn,
         ReceivedFrom received_from,
         bool rov_invalid
     ) : prefix(prefix),
-        af(af),
         as_path({origin_asn}),
         next_hop(origin_asn), 
         received_from(received_from),

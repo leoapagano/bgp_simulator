@@ -174,7 +174,6 @@ static void readAnnouncementsCSV(const std::string &csv_contents, std::vector<An
         
         // Extract prefix (second field) - the IP prefix being announced (e.g., "10.0.0.0/24")
         std::string prefix = parts[1];
-        AddressFamily af = (prefix.find(':') != std::string::npos) ? AddressFamily::IPV6 : AddressFamily::IPV4;
         
         // Parse rov_invalid flag (third field) - indicates if announcement fails ROV validation
         std::string val = parts[2];
@@ -183,7 +182,6 @@ static void readAnnouncementsCSV(const std::string &csv_contents, std::vector<An
         // Create and add announcement to output vector
         out.push_back(Announcement(
             prefix,
-            af,
             static_cast<uint32_t>(seed_asn),
             ReceivedFrom::ORIGIN,
             rov_invalid

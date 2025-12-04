@@ -3,7 +3,7 @@
 
 std::string Announcement::toString() const {
     std::ostringstream oss;
-    oss << (af == AddressFamily::IPV4 ? "IPv4" : "IPv6") << " " << prefix << " path:";
+    oss << prefix << " path:";
     for (size_t i = 0; i < as_path.size(); ++i) {
         if (i) oss << ",";
         oss << as_path[i];
