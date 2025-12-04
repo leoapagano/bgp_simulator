@@ -75,6 +75,7 @@ std::string ASNetwork::to_string() const {
 void ASNetwork::addAS(uint32_t asn, bool rov_enabled) {
     if (nodes.find(asn) != nodes.end()) return;
     AS entry;
+    entry.ASN = asn;
     entry.rov_enabled = rov_enabled;
     nodes[asn] = std::move(entry);
 }

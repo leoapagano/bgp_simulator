@@ -8,6 +8,7 @@
 // Representation of a single Autonomous System (AS) in the network.
 // Note that we do not directly create ASes; we create an ASNetwork and add to it instead.
 struct AS {
+    uint32_t ASN;
     std::vector<uint32_t> providers;
     std::vector<uint32_t> customers;
     std::vector<uint32_t> peers;
