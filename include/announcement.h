@@ -5,10 +5,6 @@
 
 // Relationship indicating where an announcement was received from.
 enum class ReceivedFrom : uint8_t {
-    UNKNOWN = 0,
-    // Marks that this announcement was originated here (origin AS).
-    // This relationship trumps other relationship types when making policy
-    // decisions (i.e., an originated route is preferred as an origin).
     ORIGIN,
     CUSTOMER,
     PEER,
@@ -28,30 +24,31 @@ enum class AddressFamily : uint8_t {
 //  - `as_path`: ordered list of ASNs seen so far (origin appears first at creation)
 //  - `next_hop`: ASN where the announcement was received from (initially origin)
 //  - `received_from`: relationship type describing how it was received
+//  - `rov_invalid`: whether or not ROV-enabled ASes should reject this message
+// DO NOT MUTATE ANNOUNCEMENTS! COPY THEM!
 struct Announcement {
-    std::string prefix;
-    AddressFamily af;
-    std::vector<uint32_t> as_path;
-    uint32_t next_hop;
-    ReceivedFrom received_from;
-    // Attribute indicating whether this announcement is considered invalid
-    // (e.g., according to ROV-based origin validation). Defaults to false.
-    bool rov_invalid = false;
+    const std::string prefix;
+    const AddressFamily af;
+    const std::vector<uint32_t> as_path;
+    const uint32_t next_hop;
+    const ReceivedFrom received_from;
+    const bool rov_invalid;
 
-    // Default constructor to allow container operations (map/operator[]).
-    Announcement()
-        : prefix(), af(AddressFamily::IPV4), as_path(), next_hop(0), received_from(ReceivedFrom::UNKNOWN) {}
-
-    // Construct an initial announcement originated by `origin_asn`.
-    Announcement(const std::string &prefix, AddressFamily af, uint32_t origin_asn,
-                 ReceivedFrom received_from = ReceivedFrom::UNKNOWN,
-                 bool rov_invalid = false);
-
-    // Add a hop to the announcement when a new AS receives it. `from_asn`
-    // is the ASN that sent the announcement to this AS. This appends the
-    // ASN to the AS-Path, sets `next_hop` to `from_asn`, and records the
-    // relationship it was received over.
-    void addHop(uint32_t from_asn, ReceivedFrom rel);
+    // Parameterized constructor only
+    Announcement() = delete;
+    Announcement(
+        const std::string &prefix,
+        AddressFamily af,
+        uint32_t origin_asn,
+        ReceivedFrom received_from,
+        bool rov_invalid
+    ) : prefix(prefix),
+        af(af),
+        as_path({origin_asn}),
+        next_hop(origin_asn), 
+        received_from(received_from),
+        rov_invalid(rov_invalid) {};
+    // Note that we use the default copy constructors
 
     // Utility: return a compact textual representation (for debugging).
     std::string toString() const;
