@@ -104,12 +104,32 @@ void ASNetwork::addAS(uint32_t asn, bool rov_enabled) {
 }
 
 std::string ASNetwork::dumpInstalledRoutesCSV() const {
-    std::string out;
+    bool first;
+    std::ostringstream out;
     // Write header
-    out += "asn,prefix,as_path\n";
-    // For now this does nothing else
-    // TODO: finish this
-    return out;
+    out << "asn,prefix,as_path" << std::endl;
+
+    for (auto& pair : nodes) {
+        for (auto& pair_inner : pair.second.local_RIB) {
+            out << pair.second.ASN << ",";
+            out << pair_inner.first << ",\"(";
+            first = true;
+            for (auto it = pair_inner.second.as_path.rbegin(); it != pair_inner.second.as_path.rend(); ++it) {
+                if (first) {
+                    first = false;
+                } else {
+                    out << ", ";
+                }
+                out << *it;
+            }
+            if (pair_inner.second.as_path.size() == 1) {
+                out << ", ";
+            }
+            out << ")\"\n";
+        }
+    }
+
+    return out.str();
 }
 
 bool ASNetwork::addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn) {
