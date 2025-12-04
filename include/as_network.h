@@ -25,10 +25,11 @@ public:
     // Add the given ASN to the network if it is not already present.
     // Parameters:
     //  - asn: numeric ASN to add
+    //  - rov_enabled: whether or not this AS should drop rov_invalid announcements
     // Behavior:
     //  - If the ASN already exists this is a no-op.
     //  - Adds a new `AS` entry to `nodes` and updates `asn_to_index`.
-    void addAS(uint32_t asn);
+    void addAS(uint32_t asn, bool rov_enabled);
 
     // Add a provider -> customer relationship to the network.
     // Parameters:
@@ -37,7 +38,7 @@ public:
     // Returns:
     //  - true on success
     // Behavior:
-    //  - Ensures both ASes exist (creates them if necessary).
+    //  - Both ASNs must already be present in the AS Network for this to work properly
     //  - Updates the provider's `customers` list and the customer's
     //    `providers` list. Duplicate relationships are not added twice.
     bool addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn);
@@ -47,7 +48,7 @@ public:
     //  - a: ASN of first peer
     //  - b: ASN of second peer
     // Behavior:
-    //  - Ensures both ASes exist (creates them if necessary).
+    //  - Both ASNs must already be present in the AS Network for this to work properly
     //  - Adds each ASN to the other's `peers` list if not already present.
     void addPeer(uint32_t a, uint32_t b);
 

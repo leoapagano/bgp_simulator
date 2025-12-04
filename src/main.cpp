@@ -74,7 +74,6 @@ static void parseSequence(const std::string& seq, Edge& out) {
 //  - as_network: the AS Network to add the edge to
 //  - rov_asns: a list of ASNs to enable ROV on
 // Does not return anything. Throws a runtime error on failure.
-// TODO make this add ROV to relevant ASes
 static void parseRelationships(const std::string& line, ASNetwork& as_network, std::vector<uint32_t> rov_asns) {
     std::istringstream iss(line);
     std::string token;
@@ -83,8 +82,14 @@ static void parseRelationships(const std::string& line, ASNetwork& as_network, s
         // Try to parse; will throw an exception if it fails
         parseSequence(token, e);
         // Add ASNs to AS Network
-		as_network.addAS(e.a);
-		as_network.addAS(e.b);
+		as_network.addAS(
+            e.a,
+            std::find(rov_asns.begin(), rov_asns.end(), e.a) != rov_asns.end()
+        );
+		as_network.addAS(
+            e.b,
+            std::find(rov_asns.begin(), rov_asns.end(), e.b) != rov_asns.end()
+        );
         // Add relationship between ASNs to AS Network
 		if (e.type == -1) {
 			as_network.addProviderCustomer(e.a, e.b);

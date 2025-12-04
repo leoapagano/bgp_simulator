@@ -10,9 +10,10 @@
 
 // The rest of this file has been gutted and will be reimplemented shortly.
 
-void ASNetwork::addAS(uint32_t asn) {
+void ASNetwork::addAS(uint32_t asn, bool rov_enabled) {
     if (nodes.find(asn) != nodes.end()) return;
     AS entry;
+    entry.rov_enabled = rov_enabled;
     nodes[asn] = std::move(entry);
 }
 
@@ -26,10 +27,6 @@ std::string ASNetwork::dumpInstalledRoutesCSV() const {
 }
 
 bool ASNetwork::addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn) {
-    // ensure nodes exist
-    addAS(provider_asn);
-    addAS(customer_asn);
-
     // Avoid duplicate entries (store ASNs in lists)
     auto &prov_customers = nodes[provider_asn].customers;
     if (std::find(prov_customers.begin(), prov_customers.end(), customer_asn) == prov_customers.end()) {
@@ -45,9 +42,6 @@ bool ASNetwork::addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn
 }
 
 void ASNetwork::addPeer(uint32_t a, uint32_t b) {
-    addAS(a);
-    addAS(b);
-
     auto &apeers = nodes[a].peers;
     if (std::find(apeers.begin(), apeers.end(), b) == apeers.end()) apeers.push_back(b);
 
