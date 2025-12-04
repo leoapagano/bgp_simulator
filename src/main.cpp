@@ -14,6 +14,15 @@
 #include "string_utils.h"
 #include "announcement.h"
 
+// ProgramInputs is a temporary, single-use object.
+// I think you can guess what it stores.
+struct ProgramInputs {
+    std::string relationshipsPath;
+    std::string announcementsPath;
+    std::string rovASNsPath;
+    std::string outputPath = "ribs.csv";
+};
+
 // Edges are objects which are used to store the output of parseSequence().
 // The values stored here are used to aid in building the AS Network.
 struct Edge {
@@ -199,93 +208,89 @@ static void readROVASNsCSV(const std::string &csv_contents, std::vector<uint32_t
     }
 }
 
-// Program entry point: handles CLI flags and file-based input.
+// Parse program flags and save them to a ProgramInputs object.
+// May throw a runtime error on failure.
 // Recognized flags:
 //  --relationships <file>      read relationships from file (required)
 //  --announcements <file>      CSV file with announcements (required)
 //  --rov-asns <file>           optional CSV file with ROV ASN list
 //  -o, --output <file>         output CSV file for RIBs
+static ProgramInputs parseProgramFlags(int argc, char** argv) {
+    ProgramInputs input;
+    // Handle help flag immediately and exit
+    if ((argc == 1) || (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h"))) {
+        printUsage(argv[0]);
+        throw std::runtime_error("");
+    }
+    // Parse flags & look for paths
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--relationships") {
+            if (i + 1 >= argc) {
+                printUsage(argv[0]);
+                throw std::runtime_error("missing argument for --relationships");
+            }
+            input.relationshipsPath = argv[++i];
+        } else if (a == "--announcements") {
+            if (i + 1 >= argc) {
+                printUsage(argv[0]);
+                throw std::runtime_error("missing argument for --announcements");
+            }
+            input.announcementsPath = argv[++i];
+        } else if (a == "--rov-asns") {
+            if (i + 1 >= argc) {
+                printUsage(argv[0]);
+                throw std::runtime_error("missing argument for --rov-asns");
+            }
+            input.rovASNsPath = argv[++i];
+        } else if (a == "-o" || a == "--output") {
+            if (i + 1 >= argc) {
+                printUsage(argv[0]);
+                throw std::runtime_error("missing argument for --output");
+            }
+            input.outputPath = argv[++i];
+        } else if (a == "--help" || a == "-h") {
+            printUsage(argv[0]);
+            throw std::runtime_error("");
+        } else {
+            printUsage(argv[0]);
+            throw std::runtime_error("unknown option: " + a);
+        }
+    }
+    // Ensure required flags are present
+    if (input.relationshipsPath.empty()) {
+        printUsage(argv[0]);
+        throw std::runtime_error("--relationships <file> is required");
+    }
+    if (input.announcementsPath.empty()) {
+        printUsage(argv[0]);
+        throw std::runtime_error("--announcements <file> is required");
+    }
+    return input;
+}
+
+// Main program control flow
 int main(int argc, char **argv) {
     try {
-        // --- Read command-line arguments ---
-        std::string relationshipsPath;
-        std::string announcementsPath;
-        std::string rovASNsPath;
-        std::string outputPath = "ribs.csv";
-        // Handle help flag immediately and exit
-        if ((argc == 1) || (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h"))) {
-            printUsage(argv[0]);
-            return 0;
-        }
-        // Parse flags & look for paths
-        for (int i = 1; i < argc; ++i) {
-            std::string a = argv[i];
-            if (a == "--relationships") {
-                if (i + 1 >= argc) {
-                    std::cerr << "Error: missing argument for --relationships\n";
-                    printUsage(argv[0]);
-                    return 2;
-                }
-                relationshipsPath = argv[++i];
-            } else if (a == "--announcements") {
-                if (i + 1 >= argc) {
-                    std::cerr << "Error: missing argument for --announcements\n";
-                    printUsage(argv[0]);
-                    return 2;
-                }
-                announcementsPath = argv[++i];
-            } else if (a == "--rov-asns") {
-                if (i + 1 >= argc) {
-                    std::cerr << "Error: missing argument for --rov-asns\n";
-                    printUsage(argv[0]);
-                    return 2;
-                }
-                rovASNsPath = argv[++i];
-            } else if (a == "-o" || a == "--output") {
-                if (i + 1 >= argc) {
-                    std::cerr << "Error: missing argument for --output\n";
-                    printUsage(argv[0]);
-                    return 2;
-                }
-                outputPath = argv[++i];
-            } else if (a == "--help" || a == "-h") {
-                printUsage(argv[0]);
-                return 0;
-            } else {
-                std::cerr << "Unknown option: " << a << "\n";
-                printUsage(argv[0]);
-                return 2;
-            }
-        }
-        // Ensure required flags are present
-        if (relationshipsPath.empty()) {
-            std::cerr << "Error: --relationships <file> is required\n";
-            printUsage(argv[0]);
-            return 2;
-        }
-        if (announcementsPath.empty()) {
-            std::cerr << "Error: --announcements <file> is required\n";
-            printUsage(argv[0]);
-            return 2;
-        }
-
         // --- Read input files ---
+        // Parse user CLI inputs
+        ProgramInputs input = parseProgramFlags(argc, argv);
         // Load relationships from file (saves to a string)
         std::string relationships;
-        readFileToString(relationshipsPath, relationships);
+        readFileToString(input.relationshipsPath, relationships);
         if (relationships.empty()) {
             throw std::runtime_error("relationships file is empty");
         }
         // Load announcements from file (and store in a vector)
         std::string announcements_str;
         std::vector<Announcement> announcements;
-        readFileToString(announcementsPath, announcements_str);
+        readFileToString(input.announcementsPath, announcements_str);
         readAnnouncementsCSV(announcements_str, announcements);
         // Load ROV ASNs CSV file (if one is declared) (and store in a vector)
         std::vector<uint32_t> rov_asns;
-        if (!rovASNsPath.empty()) {
+        if (!input.rovASNsPath.empty()) {
             std::string rov_asns_str;
-            readFileToString(rovASNsPath, rov_asns_str);
+            readFileToString(input.rovASNsPath, rov_asns_str);
             readROVASNsCSV(rov_asns_str, rov_asns);
         }
 
@@ -313,11 +318,11 @@ int main(int argc, char **argv) {
 
         // --- Dump output to CSV ---
         std::string csv_output = as_network.dumpInstalledRoutesCSV();
-        writeStringToFile(outputPath, csv_output);
-        std::cout << "CSV written to '" << outputPath << "'" << std::endl;
+        writeStringToFile(input.outputPath, csv_output);
+        std::cout << "CSV written to '" << input.outputPath << "'" << std::endl;
         return 0;
     } catch (const std::exception &ex) {
-        std::cerr << "Fatal error: " << ex.what() << "\n";
+        if (ex.what() != "") std::cerr << "Error: " << ex.what() << "\n";
         return 100;
     }
 }
