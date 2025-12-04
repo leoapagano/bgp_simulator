@@ -6,7 +6,6 @@
 #include <fstream>
 #include <sstream>
 #include "announcement.h"
-#include "bgp.h"
 
 void ASNetwork::addAS(uint32_t asn) {
     if (asn_to_index.find(asn) != asn_to_index.end()) return;

@@ -12,7 +12,6 @@
 #include "as_network.h"
 #include "string_utils.h"
 #include "announcement.h"
-#include "bgp.h"
 
 // Edges are objects which are used to store the output of parseSequence().
 // The values stored here are used to aid in building the AS Network.
