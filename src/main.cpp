@@ -14,7 +14,7 @@
 #include "announcement.h"
 #include "bgp.h"
 
-// Edges are temporary objects which are passed to parseSequence().
+// Edges are objects which are used to store the output of parseSequence().
 // The values stored here are used to aid in building the AS Network.
 struct Edge {
     uint32_t a;
@@ -26,63 +26,56 @@ struct Edge {
 // Parameters:
 //  - seq: input token expected to be four pipe-separated fields
 //  - out: output Edge to populate on success
-//  - err: output error message set on failure
-// Returns:
-//  - true on success, false on failure (and sets `err`)
-static bool parseSequence(const std::string &seq, Edge &out, std::string &err) {
+// Does not return anything. Throws a runtime error on failure.
+static void parseSequence(const std::string& seq, Edge& out) {
+    // Prepare sequence
     auto parts = split(seq, '|');
     if (parts.size() != 4) {
-        err = "expected 4 fields separated by '|' in sequence '" + seq + "'";
-        return false;
+        throw std::runtime_error("expected 4 fields separated by '|' in sequence '" + seq + "'");
     }
     for (auto &p : parts) p = strip(p);
+
     // Parse integers using the shared helper parseToInt() from string_utils
-	
     int a, b, type;
     if (!parseToInt(parts[0], a)) {
-        err = "first field is not a valid integer in sequence '" + seq + "'";
-        return false;
+        throw std::runtime_error("first field is not a valid integer in sequence '" + seq + "'");
     }
     if (!parseToInt(parts[1], b)) {
-        err = "second field is not a valid integer in sequence '" + seq + "'";
-        return false;
+        throw std::runtime_error("second field is not a valid integer in sequence '" + seq + "'");
     }
     if (!parseToInt(parts[2], type)) {
-        err = "third field is not a valid integer in sequence '" + seq + "'";
-        return false;
+        throw std::runtime_error("third field is not a valid integer in sequence '" + seq + "'");
     }
     // The third field represents relationship type and must be one of: -1, 0, 1
     if (!(type == -1 || type == 0 || type == 1)) {
-        err = "third field must be one of -1, 0, or 1 in sequence '" + seq + "'";
-        return false;
+        throw std::runtime_error("third field must be one of -1, 0, or 1 in sequence '" + seq + "'");
     }
-    if (parts[3].empty()) {
-        err = "fourth field (string) is empty in sequence '" + seq + "'";
-        return false;
-    }
+
+    // Convert to uint32_t (conversion needed for AS Network)
     out.a = static_cast<uint32_t>(a);
 	out.b = static_cast<uint32_t>(b);
 	out.type = type;
-    return true;
 }
 
-// Validate and parse an entire input line consisting of space-separated sequences.
+// Validate and parse a list of relationships consisting of space-separated sequences.
+// Note that if valid, the edges specified will be added to the AS Network.
 // Parameters:
 //  - line: single-line input containing space-separated sequences
-//  - out: vector populated with parsed Edge objects on success
-//  - err: output error message set on failure
-// Returns:
-//  - true if at least one valid sequence was parsed and all tokens are valid
-static bool parseInputLine(const std::string &line, ASNetwork &as_network, std::string &err) {
+//  - as_network: the AS Network to add the edge to
+//  - rov_asns: a list of ASNs to enable ROV on
+// Does not return anything. Throws a runtime error on failure.
+// TODO make this add ROV to relevant ASes
+static void parseRelationships(const std::string& line, ASNetwork& as_network, std::vector<uint32_t> rov_asns) {
     std::istringstream iss(line);
     std::string token;
     while (iss >> token) {
         Edge e;
-        if (!parseSequence(token, e, err)) {
-            return false;
-        }
+        // Try to parse; will throw an exception if it fails
+        parseSequence(token, e);
+        // Add ASNs to AS Network
 		as_network.addAS(e.a);
 		as_network.addAS(e.b);
+        // Add relationship between ASNs to AS Network
 		if (e.type == -1) {
 			as_network.addProviderCustomer(e.a, e.b);
 		} else if (e.type == 0) {
@@ -91,17 +84,12 @@ static bool parseInputLine(const std::string &line, ASNetwork &as_network, std::
 			as_network.addProviderCustomer(e.b, e.a);
 		} 
     }
-    if (as_network.nodes.empty()) {
-        err = "no sequences found in input";
-        return false;
-    }
-    return true;
 }
 
 // Print usage information to stdout.
 // Parameters:
 //  - prog: program name (typically argv[0]) used in usage text
-static void printUsage(const char *prog) {
+static void printUsage(const char* prog) {
     std::cout << "Usage:\n"
               << "  " << prog << " --relationships <file> --announcements <file> [--rov-asns <file>] [--output <file>]\n\n"
               << "Options:\n"
@@ -124,97 +112,117 @@ static void printUsage(const char *prog) {
               << "  ...\n";
 }
 
-// Read the entire file into a string. Returns true on success.
-static bool readFileToString(const std::string &path, std::string &out, std::string &err) {
+// Read the entire contents of a file into a string.
+// Parameters:
+//  - path: path to the file being read
+//  - out: the string to copy the file's contents to
+// Does not return anything. Throws a runtime error on failure.
+static void readFileToString(const std::string& path, std::string& out) {
     std::ifstream ifs(path);
     if (!ifs) {
-        err = "failed to open file '" + path + "'";
-        return false;
+        throw std::runtime_error("failed to open file '" + path + "'");
     }
     std::ostringstream oss;
     std::string line;
     bool first = true;
     while (std::getline(ifs, line)) {
-        // remove surrounding whitespace and skip empty/comment lines
+        // Remove surrounding whitespace and skip empty/comment lines
         std::string s = strip(line);
         if (s.empty()) continue;
         if (s.size() > 0 && s[0] == '#') continue;
-        // preserve whitespace separation between tokens/lines
+        // Preserve whitespace separation between tokens/lines
         if (!first) oss << ' ';
         first = false;
         oss << s;
     }
     out = oss.str();
-    return true;
 }
 
 // Parse announcements CSV into a vector of Announcement objects.
-static bool readAnnouncementsCSV(const std::string &path, std::vector<Announcement> &out, std::vector<uint32_t> &out_asns, std::string &err) {
-    std::ifstream ifs(path);
-    if (!ifs) {
-        err = "failed to open announcements file '" + path + "'";
-        return false;
-    }
+// Expected CSV format: seed_asn,prefix,rov_invalid
+// Parameters:
+//  - csv_contents: string containing the CSV file's contents
+//  - out: a vector to store the Announcements in
+// Does not return anything. Throws a runtime error on failure.
+static void readAnnouncementsCSV(const std::string &csv_contents, std::vector<Announcement> &out) {
+    // Create a string stream to read the CSV line by line
+    std::istringstream iss(csv_contents);
     std::string line;
     bool firstLine = true;
-    while (std::getline(ifs, line)) {
+    while (std::getline(iss, line)) {
+        // Strip whitespace & skip if empty
         line = strip(line);
         if (line.empty()) continue;
-        // Skip header if present
+        
+        // Skip header
         if (firstLine) {
             firstLine = false;
-            std::string lower = line;
-            std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c){ return std::tolower(c); });
-            if (lower.find("seed_asn") != std::string::npos || lower.find("prefix") != std::string::npos) {
-                continue;
-            }
+            continue;
         }
+        
+        // Split line into exactly three comma-separated fields
         auto parts = split(line, ',');
-        if (parts.size() < 3) {
-            err = "invalid announcements CSV line: '" + line + "'";
-            return false;
+        if (parts.size() != 3) {
+            throw std::runtime_error(
+                "announcements CSV line must have exactly 3 fields (seed_asn,prefix,rov_invalid): '" + line + "'\n"
+                + "Three shalt be the number thou shalt count, and the number of the counting shalt be three.\n"
+                + "Four shalt thou not count, nor either count thou two, excepting that thou then proceed to three."
+                + "Five is right out. =)"
+            );
         }
         for (auto &p : parts) p = strip(p);
+        
+        // Parse seed_asn (first field) - the AS originating the announcement
         int seed_asn = 0;
         if (!parseToInt(parts[0], seed_asn)) {
-            err = "invalid ASN in announcements CSV: '" + parts[0] + "'";
-            return false;
+            throw std::runtime_error("invalid ASN in announcements CSV: '" + parts[0] + "'");
         }
+        
+        // Extract prefix (second field) - the IP prefix being announced (e.g., "10.0.0.0/24")
         std::string prefix = parts[1];
-        // Parse optional rov_invalid flag (third column). Accept True/False/1/0 (case-insensitive).
-        bool rov_invalid = false;
-        std::string val = parts[2];
-        std::transform(val.begin(), val.end(), val.begin(), [](unsigned char c){ return std::tolower(c); });
-        if (val == "true" || val == "1" || val == "t") rov_invalid = true;
-        else rov_invalid = false;
-        // choose address family by presence of ':'
         AddressFamily af = (prefix.find(':') != std::string::npos) ? AddressFamily::IPV6 : AddressFamily::IPV4;
-        out.emplace_back(prefix, af, static_cast<uint32_t>(seed_asn), ReceivedFrom::ORIGIN, rov_invalid);
-        out_asns.push_back(static_cast<uint32_t>(seed_asn));
+        
+        // Parse rov_invalid flag (third field) - indicates if announcement fails ROV validation
+        std::string val = parts[2];
+        bool rov_invalid = (val == "True");
+        
+        // Create and add announcement to output vector
+        out.push_back(Announcement(
+            prefix,
+            af,
+            static_cast<uint32_t>(seed_asn),
+            ReceivedFrom::ORIGIN,
+            rov_invalid
+        ));
     }
+    
+    // Ensure at least one announcement was parsed
     if (out.empty()) {
-        err = "no announcements found in '" + path + "'";
-        return false;
+        throw std::runtime_error("no announcements found in CSV contents");
     }
-    return true;
 }
 
-// Read ROV ASN file (one ASN per line). Not used yet but parsed for future use.
-static bool readROVASNsCSV(const std::string &path, std::vector<uint32_t> &out, std::string &err) {
-    std::ifstream ifs(path);
-    if (!ifs) {
-        err = "failed to open ROV ASN file '" + path + "'";
-        return false;
-    }
+// Read ROV ASN list from CSV contents (one ASN per line).
+// Parameters:
+//  - csv_contents: string containing the CSV file's contents
+//  - out: a vector to store the list of ROV-enabled ASNs to
+// Does not return anything.
+static void readROVASNsCSV(const std::string &csv_contents, std::vector<uint32_t> &out) {
+    // Create a string stream to read the CSV line by line
+    std::istringstream iss(csv_contents);
     std::string line;
-    while (std::getline(ifs, line)) {
+    while (std::getline(iss, line)) {
+        // Strip whitespace & skip if empty
         line = strip(line);
         if (line.empty()) continue;
+
+        // Parse ASN from line
         int asn = 0;
         if (!parseToInt(line, asn)) continue;
+
+        // Add to output vector
         out.push_back(static_cast<uint32_t>(asn));
     }
-    return true;
 }
 
 // Program entry point: handles CLI flags and file-based input.
@@ -225,20 +233,17 @@ static bool readROVASNsCSV(const std::string &path, std::vector<uint32_t> &out, 
 //  -o, --output <file>         output CSV file for RIBs
 int main(int argc, char **argv) {
     try {
+        // --- Read command-line arguments ---
+        std::string relationshipsPath;
+        std::string announcementsPath;
+        std::string rovASNsPath;
+        std::string outputPath = "ribs.csv";
         // Handle help flag immediately and exit
-        if (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
+        if ((argc == 1) || (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h"))) {
             printUsage(argv[0]);
             return 0;
         }
-
-        // Prepare variables used across modes
-        std::string inputLine;
-        std::string relationshipsPath;
-        std::string announcementsPath;
-        std::string rovPath;
-        std::string outputPath = "ribs.csv";
-
-        // --- Parse command-line arguments ---
+        // Parse flags & look for paths
         for (int i = 1; i < argc; ++i) {
             std::string a = argv[i];
             if (a == "--relationships") {
@@ -261,7 +266,7 @@ int main(int argc, char **argv) {
                     printUsage(argv[0]);
                     return 2;
                 }
-                rovPath = argv[++i];
+                rovASNsPath = argv[++i];
             } else if (a == "-o" || a == "--output") {
                 if (i + 1 >= argc) {
                     std::cerr << "Error: missing argument for --output\n";
@@ -278,8 +283,7 @@ int main(int argc, char **argv) {
                 return 2;
             }
         }
-
-        // Validate required flags
+        // Ensure required flags are present
         if (relationshipsPath.empty()) {
             std::cerr << "Error: --relationships <file> is required\n";
             printUsage(argv[0]);
@@ -291,95 +295,51 @@ int main(int argc, char **argv) {
             return 2;
         }
 
-        // Load relationships from file
-        std::string errf;
-        if (!readFileToString(relationshipsPath, inputLine, errf)) {
-            std::cerr << "Failed to read relationships file: " << errf << "\n";
-            return 2;
+        // --- Read input files ---
+        // Load relationships from file (saves to a string)
+        std::string relationships;
+        readFileToString(relationshipsPath, relationships);
+        if (relationships.empty()) {
+            throw std::runtime_error("relationships file is empty");
+        }
+        // Load announcements from file (and store in a vector)
+        std::string announcements_str;
+        std::vector<Announcement> announcements;
+        readFileToString(announcementsPath, announcements_str);
+        readAnnouncementsCSV(announcements_str, announcements);
+        // Load ROV ASNs CSV file (if one is declared) (and store in a vector)
+        std::vector<uint32_t> rov_asns;
+        if (!rovASNsPath.empty()) {
+            std::string rov_asns_str;
+            readFileToString(rovASNsPath, rov_asns_str);
+            readROVASNsCSV(rov_asns_str, rov_asns);
         }
 
-        // --- Basic input presence check ---
-        if (inputLine.empty()) {
-            std::cerr << "Error: empty input.\n";
-            return 4;
-        }
-
-        // --- Parse and validate input ---
+        // --- AS Network construction ---
+        // Validate relationships file text & build graph
         ASNetwork as_network;
         std::string err;
-        if (!parseInputLine(inputLine, as_network, err)) {
-            std::cerr << "Input validation error: " << err << "\n";
-            return 5;
+        parseRelationships(relationships, as_network, rov_asns);
+		// Check for cycles
+        std::cout << "AS Graph built successfully with " << as_network.nodes.size() << " nodes!\n";
+        std::cout << "Ensuring AS Graph has no cycles...";
+        if (as_network.graphHasProviderCustomerCycle()) {
+            std::cout << std::endl;
+            throw std::runtime_error("Cycle found in newly built AS Graph. Aborting!");
+        } else {
+            std::cout << "no cycles found!" << std::endl;;
         }
 
-        // --- Validate graph ---
-		// Check for cycles if AS Network not empty
-        if (!as_network.nodes.empty()) {
-            std::cout << "AS Graph built successfully with " << as_network.nodes.size() << " nodes!\n";
-			std::cout << "Validating AS Graph..." << std::endl;
-			if (as_network.graphHasProviderCustomerCycle()) {
-				throw std::runtime_error("Cycle found in newly built AS Graph. Aborting!");
-			} else {
-				std::cout << "No cycles found!" << std::endl;;
-			}
-        }
-
-        // --- Load announcements CSV and propagate each announcement ---
-        std::vector<Announcement> announcements;
-        std::vector<uint32_t> announcement_asns;
-        std::string a_err;
-        if (!readAnnouncementsCSV(announcementsPath, announcements, announcement_asns, a_err)) {
-            std::cerr << "Failed to read announcements: " << a_err << "\n";
-            return 6;
-        }
-
-        // Ensure origin ASes exist and have a BGP policy
-        for (uint32_t asn : announcement_asns) {
-            as_network.addAS(asn);
-            auto it = as_network.asn_to_index.find(asn);
-            if (it != as_network.asn_to_index.end()) {
-                uint32_t idx = it->second;
-                AS &origin = as_network.nodes[idx];
-                if (!origin.policy) origin.policy = new BGP();
-            }
-        }
-
-        // Optional: read ROV ASNs file and enforce ROV policies on listed ASNs
-        if (!rovPath.empty()) {
-            std::vector<uint32_t> rov_asns;
-            std::string rov_err;
-            if (!readROVASNsCSV(rovPath, rov_asns, rov_err)) {
-                std::cerr << "Warning: failed to read ROV ASNs file: " << rov_err << "\n";
-            } else {
-                std::cout << "Read " << rov_asns.size() << " ROV ASN entries. Enforcing ROV on those ASes.\n";
-                // Ensure each listed ASN exists and assign an ROV policy
-                for (uint32_t rasn : rov_asns) {
-                    as_network.addAS(rasn);
-                    auto it = as_network.asn_to_index.find(rasn);
-                    if (it == as_network.asn_to_index.end()) continue;
-                    uint32_t idx = it->second;
-                    AS &node = as_network.nodes[idx];
-                    // Replace any existing policy with an ROV instance
-                    if (node.policy) delete node.policy;
-                    node.policy = new ROV();
-                }
-            }
-        }
-
+        // --- Propagate announcements ---
         for (auto &ann : announcements) {
             std::cout << "Seeding announcement: " << ann.toString() << std::endl;
             as_network.propagateAnnouncement(ann);
             std::cout << "Done seeding!" << std::endl;
         }
 
-        // Dump the installed AS routes to CSV for external analysis.
-        try {
-            as_network.dumpInstalledRoutesCSV(outputPath);
-            std::cout << "CSV written to '" << outputPath << "'" << std::endl;
-        } catch (const std::exception &ex) {
-            std::cerr << "Failed to write CSV: " << ex.what() << std::endl;
-        }
-
+        // --- Dump output to CSV ---
+        as_network.dumpInstalledRoutesCSV(outputPath);
+        std::cout << "CSV written to '" << outputPath << "'" << std::endl;
         return 0;
     } catch (const std::exception &ex) {
         std::cerr << "Fatal error: " << ex.what() << "\n";
