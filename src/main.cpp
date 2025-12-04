@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cstring>
 #include <exception>
 #include <iostream>
 #include <limits>
@@ -322,7 +323,7 @@ int main(int argc, char **argv) {
         std::cout << "CSV written to '" << input.outputPath << "'" << std::endl;
         return 0;
     } catch (const std::exception &ex) {
-        if (ex.what() != "") std::cerr << "Error: " << ex.what() << "\n";
+        if (std::strcmp(ex.what(), "")) std::cerr << "Error: " << ex.what() << "\n";
         return 100;
     }
 }
