@@ -25,3 +25,15 @@ void readFileToString(const std::string& path, std::string& out) {
     }
     out = oss.str();
 }
+
+void writeStringToFile(const std::string& path, const std::string& in) {
+    // Open file for writing (truncate if exists, create if doesn't)
+    std::ofstream ofs(path);
+    if (!ofs) throw std::runtime_error("failed to open file for writing '" + path + "'");
+
+    // Write the entire string to the file
+    ofs << in;
+    
+    // Check for write errors
+    if (!ofs) throw std::runtime_error("failed to write to file '" + path + "'");
+}
