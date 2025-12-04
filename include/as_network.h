@@ -13,11 +13,18 @@ struct AS {
     std::vector<uint32_t> customers;
     std::vector<uint32_t> peers;
     bool rov_enabled;
+    std::unordered_map<std::string, Announcement> local_RIB;
 
     // Output string representation of this AS. (Excludes the ASN)
     // Not called directly - called by ASNetwork's method of the same name.
     // All lines in the string are indented by one tab for readability.
     std::string to_string() const;
+
+    // Creates a new copy of an announcement, prepending itself, and stores it in its local RIB.
+    // Parameters:
+    //  - ann: the announcement to copy to this ASN.
+    // Does not return anything.
+    void store_announcement(const Announcement& ann);
 };
 
 // A lightweight graph structure that stores AS nodes and their relationships.

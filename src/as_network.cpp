@@ -61,6 +61,14 @@ std::string AS::to_string() const {
     return out.str();
 }
 
+void AS::store_announcement(const Announcement& ann) {
+    // copy announcement
+    Announcement clone = ann.copyToASN(ASN);
+
+    // store in local RIB
+    local_RIB.insert_or_assign(clone.prefix, std::move(clone));
+}
+
 std::string ASNetwork::to_string() const {
     std::ostringstream out;
 

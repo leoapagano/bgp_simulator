@@ -20,11 +20,11 @@ enum class ReceivedFrom : uint8_t {
 //  - `rov_invalid`: whether or not ROV-enabled ASes should reject this message
 // DO NOT MUTATE ANNOUNCEMENTS! COPY THEM!
 struct Announcement {
-    const std::string prefix;
-    const std::vector<uint32_t> as_path;
-    const uint32_t next_hop;
-    const ReceivedFrom received_from;
-    const bool rov_invalid;
+    std::string prefix;
+    std::vector<uint32_t> as_path;
+    uint32_t next_hop;
+    ReceivedFrom received_from;
+    bool rov_invalid;
 
     // Parameterized constructor only
     Announcement() = delete;
@@ -39,6 +39,12 @@ struct Announcement {
         received_from(received_from),
         rov_invalid(rov_invalid) {};
     // Note that we use the default copy constructors
+
+    // Copies an announcement to another ASN.
+    // Parameters:
+    //  - next_hop: ASN of the announcement we are copying to
+    // Returns: a reference to the new announcement
+    Announcement& copyToASN(const uint32_t next_hop) const;
 
     // Utility: return a compact textual representation (for debugging).
     std::string toString() const;
