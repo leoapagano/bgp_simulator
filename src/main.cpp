@@ -15,6 +15,9 @@
 #include "string_utils.h"
 #include "announcement.h"
 
+// Global debug flag accessible throughout the codebase
+bool DEBUG = false;
+
 // ProgramInputs is a temporary, single-use object.
 // I think you can guess what it stores.
 struct ProgramInputs {
@@ -22,6 +25,7 @@ struct ProgramInputs {
     std::string announcementsPath;
     std::string rovASNsPath;
     std::string outputPath = "ribs.csv";
+    bool verbose = false;
 };
 
 // Edges are objects which are used to store the output of parseSequence().
@@ -106,12 +110,13 @@ static void parseRelationships(const std::string& line, ASNetwork& as_network, s
 //  - prog: program name (typically argv[0]) used in usage text
 static void printUsage(const char* prog) {
     std::cout << "Usage:\n"
-              << "  " << prog << " --relationships <file> --announcements <file> [--rov-asns <file>] [--output <file>]\n\n"
+              << "  " << prog << " --relationships <file> --announcements <file> [--rov-asns <file>] [--output <file>] [-v|--verbose]\n\n"
               << "Options:\n"
               << "  --relationships <file>   Read relationships from file (required)\n"
               << "  --announcements <file>   CSV file with announcements (required)\n"
               << "  --rov-asns <file>        CSV file with ROV ASN list (optional)\n"
-              << "  -o, --output <file>      Output CSV file for RIBs (optional, default: ribs.csv)\n\n"
+              << "  -o, --output <file>      Output CSV file for RIBs (optional, default: ribs.csv)\n"
+              << "  -v, --verbose            Enable debug logging (optional)\n\n"
               << "Relationships file format: each line is 'int|int|int|string' (example):\n"
               << "  1|11537|0|bgp\n"
               << "  2|3451|-1|bgp\n"
@@ -255,6 +260,8 @@ static ProgramInputs parseProgramFlags(int argc, char** argv) {
                 throw std::runtime_error("missing argument for --output");
             }
             input.outputPath = argv[++i];
+        } else if (a == "-v" || a == "--verbose") {
+            input.verbose = true;
         } else if (a == "--help" || a == "-h") {
             printUsage(argv[0]);
             throw std::runtime_error("");
@@ -281,6 +288,8 @@ int main(int argc, char **argv) {
         // --- Read input files ---
         // Parse user CLI inputs
         ProgramInputs input = parseProgramFlags(argc, argv);
+        // Set global DEBUG flag based on verbose input
+        DEBUG = input.verbose;
         // Load relationships from file (saves to a string)
         std::string relationships;
         readFileToString(input.relationshipsPath, relationships);
@@ -312,6 +321,10 @@ int main(int argc, char **argv) {
             throw std::runtime_error("cycle found in newly built AS Network");
         }
         std::cout << "No cycles found. AS Network built successfully with " << as_network.nodes.size() << " nodes!" << std::endl;
+        // Print AS Network in debug mode
+        if (DEBUG) {
+            std::cout << as_network.to_string() << std::endl;
+        }
 
         // --- Propagate announcements ---
         int n = 1;
