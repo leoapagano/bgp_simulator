@@ -134,26 +134,26 @@ static void printUsage(const char* prog) {
 //  - out: a vector to store the Announcements in
 // Does not return anything. Throws a runtime error on failure.
 static void readAnnouncementsCSV(const std::string &csv_contents, std::vector<Announcement> &out) {
-    // Create a string stream to read the CSV line by line
+    // Split by spaces to get individual rows
     std::istringstream iss(csv_contents);
-    std::string line;
-    bool firstLine = true;
-    while (std::getline(iss, line)) {
+    std::string row;
+    bool firstRow = true;
+    while (iss >> row) {
         // Strip whitespace & skip if empty
-        line = strip(line);
-        if (line.empty()) continue;
+        row = strip(row);
+        if (row.empty()) continue;
         
         // Skip header
-        if (firstLine) {
-            firstLine = false;
+        if (firstRow) {
+            firstRow = false;
             continue;
         }
         
-        // Split line into exactly three comma-separated fields
-        auto parts = split(line, ',');
+        // Split row into exactly three comma-separated fields
+        auto parts = split(row, ',');
         if (parts.size() != 3) {
             throw std::runtime_error(
-                "announcements CSV line must have exactly 3 fields (seed_asn,prefix,rov_invalid): '" + line + "'\n"
+                "announcements CSV row must have exactly 3 fields (seed_asn,prefix,rov_invalid): '" + row + "'\n"
                 + "Three shalt be the number thou shalt count, and the number of the counting shalt be three.\n"
                 + "Four shalt thou not count, nor either count thou two, excepting that thou then proceed to three."
                 + "Five is right out. =)"
@@ -197,17 +197,17 @@ static void readAnnouncementsCSV(const std::string &csv_contents, std::vector<An
 //  - out: a vector to store the list of ROV-enabled ASNs to
 // Does not return anything.
 static void readROVASNsCSV(const std::string &csv_contents, std::vector<uint32_t> &out) {
-    // Create a string stream to read the CSV line by line
+    // Split by spaces to get individual ASNs
     std::istringstream iss(csv_contents);
-    std::string line;
-    while (std::getline(iss, line)) {
+    std::string asn_str;
+    while (iss >> asn_str) {
         // Strip whitespace & skip if empty
-        line = strip(line);
-        if (line.empty()) continue;
+        asn_str = strip(asn_str);
+        if (asn_str.empty()) continue;
 
-        // Parse ASN from line
+        // Parse ASN from string
         int asn = 0;
-        if (!parseToInt(line, asn)) continue;
+        if (!parseToInt(asn_str, asn)) continue;
 
         // Add to output vector
         out.push_back(static_cast<uint32_t>(asn));
