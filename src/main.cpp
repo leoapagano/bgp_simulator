@@ -10,6 +10,7 @@
 #include <fstream>
 
 #include "as_network.h"
+#include "file_utils.h"
 #include "string_utils.h"
 #include "announcement.h"
 
@@ -109,32 +110,6 @@ static void printUsage(const char* prog) {
               << "  101\n"
               << "  202\n"
               << "  ...\n";
-}
-
-// Read the entire contents of a file into a string.
-// Parameters:
-//  - path: path to the file being read
-//  - out: the string to copy the file's contents to
-// Does not return anything. Throws a runtime error on failure.
-static void readFileToString(const std::string& path, std::string& out) {
-    std::ifstream ifs(path);
-    if (!ifs) {
-        throw std::runtime_error("failed to open file '" + path + "'");
-    }
-    std::ostringstream oss;
-    std::string line;
-    bool first = true;
-    while (std::getline(ifs, line)) {
-        // Remove surrounding whitespace and skip empty/comment lines
-        std::string s = strip(line);
-        if (s.empty()) continue;
-        if (s.size() > 0 && s[0] == '#') continue;
-        // Preserve whitespace separation between tokens/lines
-        if (!first) oss << ' ';
-        first = false;
-        oss << s;
-    }
-    out = oss.str();
 }
 
 // Parse announcements CSV into a vector of Announcement objects.
