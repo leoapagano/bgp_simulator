@@ -28,6 +28,8 @@ struct Announcement {
 
     // Parameterized constructor only
     Announcement() = delete;
+
+    // Creating a new announcement in main()
     Announcement(
         const std::string &prefix,
         uint32_t origin_asn,
@@ -38,13 +40,20 @@ struct Announcement {
         next_hop(origin_asn), 
         received_from(received_from),
         rov_invalid(rov_invalid) {};
-    // Note that we use the default copy constructors
-
-    // Copies an announcement to another ASN.
-    // Parameters:
-    //  - next_hop: ASN of the announcement we are copying to
-    // Returns: a reference to the new announcement
-    Announcement& copyToASN(const uint32_t next_hop) const;
+    
+    // Using an existing one as a template
+    // Invoke with: Announcement clone = Announcement(original, ASN);
+    Announcement(
+        const Announcement& other,
+        uint32_t next_hop
+    ) : prefix(other.prefix),
+        as_path(other.as_path),
+        next_hop(next_hop),
+        received_from(other.received_from),
+        rov_invalid(other.rov_invalid)
+    {
+        as_path.push_back(next_hop);
+    }
 
     // Utility: return a compact textual representation (for debugging).
     std::string toString() const;

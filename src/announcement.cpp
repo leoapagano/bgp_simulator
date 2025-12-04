@@ -19,17 +19,3 @@ std::string Announcement::toString() const {
     oss << " rov_invalid:" << (rov_invalid ? "True" : "False");
     return oss.str();
 }
-
-Announcement& Announcement::copyToASN(const uint32_t next_hop) const {
-    Announcement clone = Announcement(
-        prefix,
-        next_hop,
-        received_from,
-        rov_invalid
-    );
-    for (uint32_t i : as_path) {
-        clone.as_path.push_back(i);
-    }
-
-    return clone;
-}

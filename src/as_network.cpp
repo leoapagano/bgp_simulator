@@ -3,10 +3,12 @@
 #include <limits>
 #include <queue>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 
 #include "announcement.h"
 #include "as_network.h"
+#include "debug.h"
 
 // The rest of this file has been gutted and will be reimplemented shortly.
 
@@ -63,10 +65,23 @@ std::string AS::to_string() const {
 
 void AS::store_announcement(const Announcement& ann) {
     // copy announcement
-    Announcement clone = ann.copyToASN(ASN);
+    Announcement clone = Announcement(ann, ASN);
+
+    // debug logging (before move)
+    if (DEBUG) {
+        std::cout << "AS " << ASN << " stored announcement: " << clone.toString() << std::endl;
+    }
 
     // store in local RIB
     local_RIB.insert_or_assign(clone.prefix, std::move(clone));
+
+    // debug: print local RIB contents
+    if (DEBUG) {
+        std::cout << "Local RIB for AS " << ASN << ":" << std::endl;
+        for (const auto& entry : local_RIB) {
+            std::cout << "  " << entry.second.toString() << std::endl;
+        }
+    }
 }
 
 std::string ASNetwork::to_string() const {
