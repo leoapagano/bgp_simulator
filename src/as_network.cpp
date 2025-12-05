@@ -2,6 +2,8 @@
 #include <functional>
 #include <limits>
 #include <queue>
+#include <unordered_map>
+#include <unordered_set>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -187,7 +189,115 @@ bool ASNetwork::graphHasProviderCustomerCycle() const {
     return false;
 }
 
-void ASNetwork::propagateAnnouncement(const Announcement &ann) {
+std::vector<std::vector<uint32_t>> ASNetwork::flatten() const {
+    // Step 1: Initial rank assignment using only
+    // customer -> provider relationships
+    std::unordered_map<uint32_t, int> rank;  
+    rank.reserve(nodes.size());
+
+    // Initialize all AS ranks to -1 (unassigned)
+    for (const auto &p : nodes) {
+        rank[p.first] = -1;
+    }
+
+    // Queue for BFS on provider chain
+    std::queue<uint32_t> q;
+
+    // 1a. Start with all ASes that have NO customers -> rank 0
+    for (const auto &p : nodes) {
+        const AS &as = p.second;
+        if (as.customers.empty()) {
+            rank[as.ASN] = 0;
+            q.push(as.ASN);
+        }
+    }
+
+    // 1b. BFS upward through providers
+    while (!q.empty()) {
+        uint32_t cur = q.front();
+        q.pop();
+
+        int curRank = rank[cur];
+
+        // For each provider of cur, assign rank if lower than desired
+        for (uint32_t prov : nodes.at(cur).providers) {
+            if (rank[prov] < curRank + 1) {
+                rank[prov] = curRank + 1;
+                q.push(prov);
+            }
+        }
+    }
+
+    // Step 2: Peer-rank equalization
+    // Peers must share the same final rank.
+    // For each peer connected-component, lift all
+    // members to the maximum rank found in that CC.
+    std::unordered_set<uint32_t> visited;
+    visited.reserve(nodes.size());
+
+    for (const auto &p : nodes) {
+        uint32_t start = p.first;
+        if (visited.count(start)) continue;
+
+        // BFS/DFS to gather the peer-connected component
+        std::queue<uint32_t> q2;
+        q2.push(start);
+
+        std::vector<uint32_t> component;
+        int maxRank = rank[start];
+
+        while (!q2.empty()) {
+            uint32_t cur = q2.front();
+            q2.pop();
+
+            if (!visited.insert(cur).second)
+                continue;
+
+            component.push_back(cur);
+            maxRank = std::max(maxRank, rank[cur]);
+
+            // Traverse peer edges only
+            for (uint32_t peer : nodes.at(cur).peers) {
+                if (!visited.count(peer)) {
+                    q2.push(peer);
+                }
+            }
+        }
+
+        // Elevate all nodes in this peer-component to maxRank
+        for (uint32_t asn : component) {
+            rank[asn] = maxRank;
+        }
+    }
+
+    // Step 3: Build vector<vector<uint32_t>> result
+    int maxRank = -1;
+    for (const auto &p : rank) {
+        maxRank = std::max(maxRank, p.second);
+    }
+    std::vector<std::vector<uint32_t>> result(maxRank + 1);
+    for (const auto &p : rank) {
+        uint32_t asn = p.first;
+        int r = p.second;
+        if (r >= 0) {
+            result[r].push_back(asn);
+        }
+    }
+    
+    // Remove unnecessary ranks
+    result.erase(
+        std::remove_if(
+            result.begin(),
+            result.end(),
+            [](const std::vector<uint32_t>& v) { return v.empty(); }
+        ),
+        result.end()
+    );
+
+    return result;
+}
+
+void ASNetwork::propagateAnnouncement(const Announcement &ann, const std::vector<std::vector<uint32_t>> flattened) {
     // TODO
     return;
 }

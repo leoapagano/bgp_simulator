@@ -323,12 +323,29 @@ int main(int argc, char **argv) {
         if (DEBUG) {
             std::cout << as_network.to_string() << std::endl;
         }
+        // Flatten graph
+        std::cout << "Flattening AS Network..." << std::endl;
+        // Print flattened graph in debug mode
+        std::vector<std::vector<uint32_t>> flattened = as_network.flatten();
+        if (DEBUG) {
+            std::cout << "Flattened graph:" << std::endl;
+            int count = 0;
+            for (auto& subvector : flattened) {
+                std::cout << "\tRank " << count << ": [";
+                for (uint32_t i : subvector) {
+                    std::cout << i << ", ";
+                }
+                std::cout << "]" << std::endl;
+                count++;
+            }
+        }
+        std::cout << "Done! Ready to seed announcements." << std::endl;
 
         // --- Propagate announcements ---
         int n = 1;
         for (auto &ann : announcements) {
             std::cout << "Seeding announcement " << n << " of " << announcements.size() << ": " << ann.toString() << std::endl;
-            as_network.propagateAnnouncement(ann);
+            as_network.propagateAnnouncement(ann, flattened);
             n++;
         }
         std::cout << "Done seeding!" << std::endl;
