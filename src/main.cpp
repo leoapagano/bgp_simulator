@@ -351,7 +351,7 @@ int main(int argc, char **argv) {
         std::cout << "Done seeding!" << std::endl;
 
         // --- Dump output to CSV ---
-        std::string csv_output = as_network.dumpInstalledRoutesCSV();
+        std::string csv_output = as_network.to_csv();
         writeStringToFile(input.outputPath, csv_output);
         std::cout << "CSV written to '" << input.outputPath << "'" << std::endl;
         return 0;

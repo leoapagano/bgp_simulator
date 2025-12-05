@@ -97,15 +97,7 @@ std::string ASNetwork::to_string() const {
     return out.str();
 }
 
-void ASNetwork::addAS(uint32_t asn, bool rov_enabled) {
-    if (nodes.find(asn) != nodes.end()) return;
-    AS entry;
-    entry.ASN = asn;
-    entry.rov_enabled = rov_enabled;
-    nodes[asn] = std::move(entry);
-}
-
-std::string ASNetwork::dumpInstalledRoutesCSV() const {
+std::string ASNetwork::to_csv() const {
     bool first;
     std::ostringstream out;
     // Write header
@@ -132,6 +124,14 @@ std::string ASNetwork::dumpInstalledRoutesCSV() const {
     }
 
     return out.str();
+}
+
+void ASNetwork::addAS(uint32_t asn, bool rov_enabled) {
+    if (nodes.find(asn) != nodes.end()) return;
+    AS entry;
+    entry.ASN = asn;
+    entry.rov_enabled = rov_enabled;
+    nodes[asn] = std::move(entry);
 }
 
 bool ASNetwork::addProviderCustomer(uint32_t provider_asn, uint32_t customer_asn) {
