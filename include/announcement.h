@@ -36,7 +36,7 @@ struct Announcement {
         ReceivedFrom received_from,
         bool rov_invalid
     ) : prefix(prefix),
-        as_path({origin_asn}),
+        as_path({}),
         next_hop(origin_asn), 
         received_from(received_from),
         rov_invalid(rov_invalid) {};
