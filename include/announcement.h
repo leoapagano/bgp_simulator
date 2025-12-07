@@ -6,10 +6,10 @@
 
 // Relationship indicating where an announcement was received from.
 enum class ReceivedFrom : uint8_t {
-    ORIGIN,
-    CUSTOMER,
-    PEER,
-    PROVIDER
+	ORIGIN,
+	CUSTOMER,
+	PEER,
+	PROVIDER
 };
 
 // Representation of a BGP announcement that travels through the AS network.
@@ -21,41 +21,41 @@ enum class ReceivedFrom : uint8_t {
 //  - `rov_invalid`: whether or not ROV-enabled ASes should reject this message
 // DO NOT MUTATE ANNOUNCEMENTS! COPY THEM!
 struct Announcement {
-    std::string prefix;
-    std::vector<uint32_t> as_path;
-    uint32_t next_hop;
-    ReceivedFrom received_from;
-    bool rov_invalid;
+	std::string prefix;
+	std::vector<uint32_t> as_path;
+	uint32_t next_hop;
+	ReceivedFrom received_from;
+	bool rov_invalid;
 
-    // Parameterized constructor only
-    Announcement() = delete;
+	// Parameterized constructor only
+	Announcement() = delete;
 
-    // Creating a new announcement in main()
-    Announcement(
-        const std::string &prefix,
-        uint32_t origin_asn,
-        ReceivedFrom received_from,
-        bool rov_invalid
-    ) : prefix(prefix),
-        as_path({}),
-        next_hop(origin_asn), 
-        received_from(received_from),
-        rov_invalid(rov_invalid) {};
-    
-    // Using an existing one as a template
-    // Invoke with: Announcement clone = Announcement(original, ASN);
-    Announcement(
-        const Announcement& other,
-        uint32_t next_hop
-    ) : prefix(other.prefix),
-        as_path(other.as_path),
-        next_hop(next_hop),
-        received_from(other.received_from),
-        rov_invalid(other.rov_invalid)
-    {
-        as_path.push_back(next_hop);
-    }
+	// Creating a new announcement in main()
+	Announcement(
+		const std::string &prefix,
+		uint32_t origin_asn,
+		ReceivedFrom received_from,
+		bool rov_invalid
+	) : prefix(prefix),
+		as_path({}),
+		next_hop(origin_asn), 
+		received_from(received_from),
+		rov_invalid(rov_invalid) {};
+	
+	// Using an existing one as a template
+	// Invoke with: Announcement clone = Announcement(original, ASN);
+	Announcement(
+		const Announcement& other,
+		uint32_t next_hop
+	) : prefix(other.prefix),
+		as_path(other.as_path),
+		next_hop(next_hop),
+		received_from(other.received_from),
+		rov_invalid(other.rov_invalid)
+	{
+		as_path.push_back(next_hop);
+	}
 
-    // Utility: return a compact textual representation (for debugging).
-    std::string toString() const;
+	// Utility: return a compact textual representation (for debugging).
+	std::string toString() const;
 };
