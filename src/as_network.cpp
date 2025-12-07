@@ -117,7 +117,7 @@ std::string ASNetwork::to_csv() const {
                 out << *it;
             }
             if (pair_inner.second.as_path.size() == 1) {
-                out << ", ";
+                out << ",";
             }
             out << ")\"\n";
         }
