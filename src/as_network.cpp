@@ -66,22 +66,29 @@ std::string AS::to_string() const {
 }
 
 void AS::store_announcement(const Announcement& ann) {
-    // copy announcement
-    Announcement clone = Announcement(ann, ASN);
+    if (ann.rov_invalid && rov_enabled) {
+        // debug logging (skip due to ROV)
+        if (DEBUG) {
+            std::cout << "AS " << ASN << " dropped ROV announcement: " << ann.toString() << std::endl;
+        }
+    } else {
+        // copy announcement
+        Announcement clone = Announcement(ann, ASN);
 
-    // debug logging (before move)
-    if (DEBUG) {
-        std::cout << "AS " << ASN << " stored announcement: " << clone.toString() << std::endl;
-    }
+        // debug logging (before move)
+        if (DEBUG) {
+            std::cout << "AS " << ASN << " stored announcement: " << clone.toString() << std::endl;
+        }
 
-    // store in local RIB
-    local_RIB.insert_or_assign(clone.prefix, std::move(clone));
+        // store in local RIB
+        local_RIB.insert_or_assign(clone.prefix, std::move(clone));
 
-    // debug: print local RIB contents
-    if (DEBUG) {
-        std::cout << "Local RIB for AS " << ASN << ":" << std::endl;
-        for (const auto& entry : local_RIB) {
-            std::cout << "  " << entry.second.toString() << std::endl;
+        // debug: print local RIB contents
+        if (DEBUG) {
+            std::cout << "Local RIB for AS " << ASN << ":" << std::endl;
+            for (const auto& entry : local_RIB) {
+                std::cout << "  " << entry.second.toString() << std::endl;
+            }
         }
     }
 }
