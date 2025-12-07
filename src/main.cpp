@@ -160,7 +160,7 @@ static void readAnnouncementsCSV(const std::string &csv_contents, std::vector<An
             throw std::runtime_error(
                 "announcements CSV row must have exactly 3 fields (seed_asn,prefix,rov_invalid): '" + row + "'\n"
                 + "Three shalt be the number thou shalt count, and the number of the counting shalt be three.\n"
-                + "Four shalt thou not count, nor either count thou two, excepting that thou then proceed to three."
+                + "Four shalt thou not count, nor either count thou two, excepting that thou then proceed to three.\n"
                 + "Five is right out. =)"
             );
         }
