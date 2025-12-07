@@ -297,7 +297,7 @@ std::vector<std::vector<uint32_t>> ASNetwork::flatten() const {
     return result;
 }
 
-void ASNetwork::propagateAnnouncement(const Announcement &ann, const std::vector<std::vector<uint32_t>> flattened) {
+void ASNetwork::propagate(const std::vector<std::vector<uint32_t>> flattened) {
     // TODO
     return;
 }

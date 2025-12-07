@@ -341,14 +341,18 @@ int main(int argc, char **argv) {
         }
         std::cout << "Done! Ready to seed announcements." << std::endl;
 
-        // --- Propagate announcements ---
+        // --- Seed and propagate announcements ---
         int n = 1;
+        uint32_t target_asn;
         for (auto &ann : announcements) {
             std::cout << "Seeding announcement " << n << " of " << announcements.size() << ": " << ann.toString() << std::endl;
-            as_network.propagateAnnouncement(ann, flattened);
+            target_asn = ann.next_hop;
+            as_network.nodes[target_asn].store_announcement(ann);
             n++;
         }
-        std::cout << "Done seeding!" << std::endl;
+        std::cout << "Done seeding! Propagating..." << std::endl;
+        as_network.propagate(flattened);
+        std::cout << "Done propagating!" << std::endl;
 
         // --- Dump output to CSV ---
         std::string csv_output = as_network.to_csv();
