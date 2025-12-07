@@ -66,28 +66,67 @@ std::string AS::to_string() const {
 }
 
 void AS::store_announcement(const Announcement& ann) {
+    // ROV filtering: drop ROV-invalid announcements if ROV is enabled
     if (ann.rov_invalid && rov_enabled) {
-        // debug logging (skip due to ROV)
         if (DEBUG) {
-            std::cout << "AS " << ASN << " dropped ROV announcement: " << ann.toString() << std::endl;
+            std::cout << "[STORE] AS " << ASN << " dropped ROV-invalid announcement: " << ann.toString() << std::endl;
         }
+        return;
+    }
+
+    // Create processed announcement: prepend current ASN to the path
+    Announcement processed = Announcement(ann, ASN);
+
+    // Helper: Convert ReceivedFrom enum to priority (higher = better)
+    // CUSTOMER > PEER > PROVIDER, and ORIGIN is treated like CUSTOMER (best)
+    auto relationshipPriority = [](ReceivedFrom rf) -> int {
+        switch (rf) {
+            case ReceivedFrom::ORIGIN:   return 3;
+            case ReceivedFrom::CUSTOMER: return 2;
+            case ReceivedFrom::PEER:     return 1;
+            case ReceivedFrom::PROVIDER: return 0;
+            default:                     return -1;
+        }
+    };
+
+    // Helper: Compare two announcements for the same prefix
+    // Returns true if `candidate` is better than `existing`
+    auto isBetterAnnouncement = [&](const Announcement& candidate, const Announcement& existing) -> bool {
+        // (a) Prefer relationships: CUSTOMER > PEER > PROVIDER
+        int candPri = relationshipPriority(candidate.received_from);
+        int existPri = relationshipPriority(existing.received_from);
+        if (candPri != existPri) {
+            return candPri > existPri;
+        }
+        // (b) If equal, prefer shorter AS path
+        if (candidate.as_path.size() != existing.as_path.size()) {
+            return candidate.as_path.size() < existing.as_path.size();
+        }
+        // (c) If equal, prefer lowest next_hop ASN
+        return candidate.next_hop < existing.next_hop;
+    };
+
+    // Check if prefix already exists in local_RIB
+    auto it = local_RIB.find(processed.prefix);
+    if (it == local_RIB.end()) {
+        // Prefix not present, store it
+        if (DEBUG) {
+            std::cout << "[STORE] AS " << ASN << " storing new prefix " 
+                      << processed.prefix << std::endl;
+        }
+        local_RIB.insert({processed.prefix, std::move(processed)});
     } else {
-        // copy announcement
-        Announcement clone = Announcement(ann, ASN);
-
-        // debug logging (before move)
-        if (DEBUG) {
-            std::cout << "AS " << ASN << " stored announcement: " << clone.toString() << std::endl;
-        }
-
-        // store in local RIB
-        local_RIB.insert_or_assign(clone.prefix, std::move(clone));
-
-        // debug: print local RIB contents
-        if (DEBUG) {
-            std::cout << "Local RIB for AS " << ASN << ":" << std::endl;
-            for (const auto& entry : local_RIB) {
-                std::cout << "  " << entry.second.toString() << std::endl;
+        // Prefix present, apply conflict resolution
+        if (isBetterAnnouncement(processed, it->second)) {
+            if (DEBUG) {
+                std::cout << "[STORE] AS " << ASN << " replacing prefix " 
+                          << processed.prefix << " (better route found)" << std::endl;
+            }
+            it->second = std::move(processed);
+        } else {
+            if (DEBUG) {
+                std::cout << "[STORE] AS " << ASN << " discarding prefix " 
+                          << processed.prefix << " (existing route is better)" << std::endl;
             }
         }
     }
@@ -235,10 +274,11 @@ std::vector<std::vector<uint32_t>> ASNetwork::flatten() const {
         }
     }
 
-    // Step 2: Peer-rank equalization
-    // Peers must share the same final rank.
-    // For each peer connected-component, lift all
-    // members to the maximum rank found in that CC.
+    // Step 2: Peer-rank equalization (DISABLED - peer propagation is handled in Phase 2)
+    // Peers at different ranks will still communicate in Phase 2.
+    // Keeping peer-rank equalization causes issues when a peer is also
+    // in a customer-provider relationship with another AS at a different rank.
+    /*
     std::unordered_set<uint32_t> visited;
     visited.reserve(nodes.size());
 
@@ -276,6 +316,7 @@ std::vector<std::vector<uint32_t>> ASNetwork::flatten() const {
             rank[asn] = maxRank;
         }
     }
+    */
 
     // Step 3: Build vector<vector<uint32_t>> result
     int maxRank = -1;
@@ -305,47 +346,21 @@ std::vector<std::vector<uint32_t>> ASNetwork::flatten() const {
 }
 
 void ASNetwork::propagate(const std::vector<std::vector<uint32_t>> flattened) {
-    // Helper: Convert ReceivedFrom enum to priority (higher = better)
-    // CUSTOMER > PEER > PROVIDER, and ORIGIN is treated like CUSTOMER (best)
-    auto relationshipPriority = [](ReceivedFrom rf) -> int {
-        switch (rf) {
-            case ReceivedFrom::ORIGIN:   return 3;  // Treat origin as best (like customer)
-            case ReceivedFrom::CUSTOMER: return 2;
-            case ReceivedFrom::PEER:     return 1;
-            case ReceivedFrom::PROVIDER: return 0;
-            default:                     return -1;
-        }
-    };
-
-    // Helper: Compare two announcements for the same prefix
-    // Returns true if `candidate` is better than `existing`
-    auto isBetterAnnouncement = [&](const Announcement& candidate, const Announcement& existing) -> bool {
-        // (a) Prefer relationships: CUSTOMER > PEER > PROVIDER
-        int candPri = relationshipPriority(candidate.received_from);
-        int existPri = relationshipPriority(existing.received_from);
-        if (candPri != existPri) {
-            return candPri > existPri;
-        }
-        // (b) If equal, prefer shorter AS path
-        if (candidate.as_path.size() != existing.as_path.size()) {
-            return candidate.as_path.size() < existing.as_path.size();
-        }
-        // (c) If equal, prefer lowest next_hop ASN
-        return candidate.next_hop < existing.next_hop;
-    };
-
     // Helper: Process an AS's received_queue and update its local_RIB
     auto processReceivedQueue = [&](AS& as) {
-        for (const Announcement& incoming : as.received_queue) {
-            // Create new announcement: prepend current ASN to path, set next_hop
-            Announcement processed = Announcement(incoming, as.ASN);
-            // received_from is already set by the sender
+        // Sort received_queue by next_hop ASN (lowest first) for deterministic tie-breaking
+        // This ensures that when two routes have equal priority, the one with lower next_hop wins
+        std::sort(as.received_queue.begin(), as.received_queue.end(),
+                  [](const Announcement& a, const Announcement& b) {
+                      return a.next_hop < b.next_hop;
+                  });
 
+        for (const Announcement& incoming : as.received_queue) {
             if (DEBUG) {
                 std::cout << "[PROCESS] AS " << as.ASN << " processing prefix " 
-                          << processed.prefix << " from next_hop " << incoming.next_hop
+                          << incoming.prefix << " from next_hop " << incoming.next_hop
                           << " (received via ";
-                switch (processed.received_from) {
+                switch (incoming.received_from) {
                     case ReceivedFrom::CUSTOMER: std::cout << "CUSTOMER"; break;
                     case ReceivedFrom::PEER:     std::cout << "PEER"; break;
                     case ReceivedFrom::PROVIDER: std::cout << "PROVIDER"; break;
@@ -354,30 +369,8 @@ void ASNetwork::propagate(const std::vector<std::vector<uint32_t>> flattened) {
                 std::cout << ")" << std::endl;
             }
 
-            // Check if prefix already exists in local_RIB
-            auto it = as.local_RIB.find(processed.prefix);
-            if (it == as.local_RIB.end()) {
-                // Prefix not present, store it
-                if (DEBUG) {
-                    std::cout << "[PROCESS] AS " << as.ASN << " storing new prefix " 
-                              << processed.prefix << std::endl;
-                }
-                as.local_RIB.insert({processed.prefix, std::move(processed)});
-            } else {
-                // Prefix present, apply conflict resolution
-                if (isBetterAnnouncement(processed, it->second)) {
-                    if (DEBUG) {
-                        std::cout << "[PROCESS] AS " << as.ASN << " replacing prefix " 
-                                  << processed.prefix << " (better route found)" << std::endl;
-                    }
-                    it->second = std::move(processed);
-                } else {
-                    if (DEBUG) {
-                        std::cout << "[PROCESS] AS " << as.ASN << " discarding prefix " 
-                                  << processed.prefix << " (existing route is better)" << std::endl;
-                    }
-                }
-            }
+            // Use store_announcement which handles ROV filtering and conflict resolution
+            as.store_announcement(incoming);
         }
         // Clear the queue after processing
         as.received_queue.clear();
