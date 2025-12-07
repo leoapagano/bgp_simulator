@@ -14,6 +14,7 @@ struct AS {
     std::vector<uint32_t> peers;
     bool rov_enabled;
     std::unordered_map<std::string, Announcement> local_RIB;
+    std::vector<Announcement> received_queue;  // Queue for incoming announcements during propagation
 
     // Output string representation of this AS. (Excludes the ASN)
     // Not called directly - called by ASNetwork's method of the same name.

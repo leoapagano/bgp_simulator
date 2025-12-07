@@ -298,6 +298,219 @@ std::vector<std::vector<uint32_t>> ASNetwork::flatten() const {
 }
 
 void ASNetwork::propagate(const std::vector<std::vector<uint32_t>> flattened) {
-    // TODO
-    return;
+    // Helper: Convert ReceivedFrom enum to priority (higher = better)
+    // CUSTOMER > PEER > PROVIDER, and ORIGIN is treated like CUSTOMER (best)
+    auto relationshipPriority = [](ReceivedFrom rf) -> int {
+        switch (rf) {
+            case ReceivedFrom::ORIGIN:   return 3;  // Treat origin as best (like customer)
+            case ReceivedFrom::CUSTOMER: return 2;
+            case ReceivedFrom::PEER:     return 1;
+            case ReceivedFrom::PROVIDER: return 0;
+            default:                     return -1;
+        }
+    };
+
+    // Helper: Compare two announcements for the same prefix
+    // Returns true if `candidate` is better than `existing`
+    auto isBetterAnnouncement = [&](const Announcement& candidate, const Announcement& existing) -> bool {
+        // (a) Prefer relationships: CUSTOMER > PEER > PROVIDER
+        int candPri = relationshipPriority(candidate.received_from);
+        int existPri = relationshipPriority(existing.received_from);
+        if (candPri != existPri) {
+            return candPri > existPri;
+        }
+        // (b) If equal, prefer shorter AS path
+        if (candidate.as_path.size() != existing.as_path.size()) {
+            return candidate.as_path.size() < existing.as_path.size();
+        }
+        // (c) If equal, prefer lowest next_hop ASN
+        return candidate.next_hop < existing.next_hop;
+    };
+
+    // Helper: Process an AS's received_queue and update its local_RIB
+    auto processReceivedQueue = [&](AS& as) {
+        for (const Announcement& incoming : as.received_queue) {
+            // Create new announcement: prepend current ASN to path, set next_hop
+            Announcement processed = Announcement(incoming, as.ASN);
+            // received_from is already set by the sender
+
+            if (DEBUG) {
+                std::cout << "[PROCESS] AS " << as.ASN << " processing prefix " 
+                          << processed.prefix << " from next_hop " << incoming.next_hop
+                          << " (received via ";
+                switch (processed.received_from) {
+                    case ReceivedFrom::CUSTOMER: std::cout << "CUSTOMER"; break;
+                    case ReceivedFrom::PEER:     std::cout << "PEER"; break;
+                    case ReceivedFrom::PROVIDER: std::cout << "PROVIDER"; break;
+                    default:                     std::cout << "ORIGIN"; break;
+                }
+                std::cout << ")" << std::endl;
+            }
+
+            // Check if prefix already exists in local_RIB
+            auto it = as.local_RIB.find(processed.prefix);
+            if (it == as.local_RIB.end()) {
+                // Prefix not present, store it
+                if (DEBUG) {
+                    std::cout << "[PROCESS] AS " << as.ASN << " storing new prefix " 
+                              << processed.prefix << std::endl;
+                }
+                as.local_RIB.insert({processed.prefix, std::move(processed)});
+            } else {
+                // Prefix present, apply conflict resolution
+                if (isBetterAnnouncement(processed, it->second)) {
+                    if (DEBUG) {
+                        std::cout << "[PROCESS] AS " << as.ASN << " replacing prefix " 
+                                  << processed.prefix << " (better route found)" << std::endl;
+                    }
+                    it->second = std::move(processed);
+                } else {
+                    if (DEBUG) {
+                        std::cout << "[PROCESS] AS " << as.ASN << " discarding prefix " 
+                                  << processed.prefix << " (existing route is better)" << std::endl;
+                    }
+                }
+            }
+        }
+        // Clear the queue after processing
+        as.received_queue.clear();
+    };
+
+    // Helper: Send announcement to a neighbor's received_queue
+    auto sendAnnouncement = [&](const Announcement& ann, uint32_t sender_asn, uint32_t receiver_asn, 
+                                ReceivedFrom relationship, const std::string& phase) {
+        auto receiver_it = nodes.find(receiver_asn);
+        if (receiver_it == nodes.end()) return;
+
+        // Create a copy with the appropriate relationship
+        Announcement copy = ann;
+        copy.received_from = relationship;
+        copy.next_hop = sender_asn;  // The sender is the next_hop for the receiver
+
+        if (DEBUG) {
+            std::cout << "[SEND " << phase << "] AS " << sender_asn << " -> AS " << receiver_asn
+                      << " prefix " << ann.prefix << " (";
+            switch (relationship) {
+                case ReceivedFrom::CUSTOMER: std::cout << "FROM_CUSTOMER"; break;
+                case ReceivedFrom::PEER:     std::cout << "FROM_PEER"; break;
+                case ReceivedFrom::PROVIDER: std::cout << "FROM_PROVIDER"; break;
+                default:                     std::cout << "ORIGIN"; break;
+            }
+            std::cout << ")" << std::endl;
+        }
+
+        receiver_it->second.received_queue.push_back(std::move(copy));
+    };
+
+    // =========================================================================
+    // PHASE 1: Propagate UP (customer -> provider)
+    // Process ranks from lowest (0) to highest
+    // =========================================================================
+    if (DEBUG) {
+        std::cout << "\n========== PHASE 1: Propagate UP (customer -> provider) ==========" << std::endl;
+    }
+
+    for (size_t rank = 0; rank < flattened.size(); ++rank) {
+        if (DEBUG) {
+            std::cout << "\n--- Phase 1: Processing rank " << rank << " (" 
+                      << flattened[rank].size() << " ASes) ---" << std::endl;
+        }
+
+        // Process received_queue for all ASes at this rank
+        for (uint32_t asn : flattened[rank]) {
+            auto it = nodes.find(asn);
+            if (it == nodes.end()) continue;
+            AS& as = it->second;
+
+            processReceivedQueue(as);
+        }
+
+        // Send all local_RIB announcements to providers
+        for (uint32_t asn : flattened[rank]) {
+            auto it = nodes.find(asn);
+            if (it == nodes.end()) continue;
+            AS& as = it->second;
+
+            for (const auto& [prefix, ann] : as.local_RIB) {
+                for (uint32_t provider_asn : as.providers) {
+                    // When customer sends to provider, provider receives FROM_CUSTOMER
+                    sendAnnouncement(ann, asn, provider_asn, ReceivedFrom::CUSTOMER, "PHASE1");
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // PHASE 2: Propagate ACROSS (peer -> peer, one hop only)
+    // Ignore ranks - do all ASes at once
+    // =========================================================================
+    if (DEBUG) {
+        std::cout << "\n========== PHASE 2: Propagate ACROSS (peer -> peer) ==========" << std::endl;
+    }
+
+    // First: Send all local_RIB announcements to all peers
+    for (auto& [asn, as] : nodes) {
+        for (const auto& [prefix, ann] : as.local_RIB) {
+            for (uint32_t peer_asn : as.peers) {
+                // When peer sends to peer, receiver gets FROM_PEER
+                sendAnnouncement(ann, asn, peer_asn, ReceivedFrom::PEER, "PHASE2");
+            }
+        }
+    }
+
+    // Second: Process received_queue for all ASes
+    for (auto& [asn, as] : nodes) {
+        processReceivedQueue(as);
+    }
+
+    // =========================================================================
+    // PHASE 3: Propagate DOWN (provider -> customer)
+    // Process ranks from highest to lowest
+    // =========================================================================
+    if (DEBUG) {
+        std::cout << "\n========== PHASE 3: Propagate DOWN (provider -> customer) ==========" << std::endl;
+    }
+
+    for (int rank = static_cast<int>(flattened.size()) - 1; rank >= 0; --rank) {
+        if (DEBUG) {
+            std::cout << "\n--- Phase 3: Processing rank " << rank << " (" 
+                      << flattened[rank].size() << " ASes) ---" << std::endl;
+        }
+
+        // Process received_queue for all ASes at this rank
+        for (uint32_t asn : flattened[rank]) {
+            auto it = nodes.find(asn);
+            if (it == nodes.end()) continue;
+            AS& as = it->second;
+
+            processReceivedQueue(as);
+        }
+
+        // Send all local_RIB announcements to customers
+        for (uint32_t asn : flattened[rank]) {
+            auto it = nodes.find(asn);
+            if (it == nodes.end()) continue;
+            AS& as = it->second;
+
+            for (const auto& [prefix, ann] : as.local_RIB) {
+                for (uint32_t customer_asn : as.customers) {
+                    // When provider sends to customer, customer receives FROM_PROVIDER
+                    sendAnnouncement(ann, asn, customer_asn, ReceivedFrom::PROVIDER, "PHASE3");
+                }
+            }
+        }
+    }
+
+    // Final pass: process any remaining items in queues (for rank 0 in phase 3)
+    // Note: In phase 3, rank 0 ASes receive from their providers but don't send down further
+    // The queue should already be cleared by processReceivedQueue, but this ensures completeness
+    for (auto& [asn, as] : nodes) {
+        if (!as.received_queue.empty()) {
+            processReceivedQueue(as);
+        }
+    }
+
+    if (DEBUG) {
+        std::cout << "\n========== Propagation complete ==========" << std::endl;
+    }
 }
