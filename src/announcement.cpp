@@ -1,5 +1,6 @@
-#include "announcement.h"
 #include <sstream>
+
+#include "announcement.h"
 
 std::string Announcement::toString() const {
     std::ostringstream oss;

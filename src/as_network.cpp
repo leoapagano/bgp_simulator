@@ -1,18 +1,11 @@
 #include <algorithm>
 #include <functional>
-#include <limits>
 #include <queue>
-#include <unordered_map>
-#include <unordered_set>
-#include <fstream>
 #include <iostream>
 #include <sstream>
 
-#include "announcement.h"
 #include "as_network.h"
 #include "debug.h"
-
-// The rest of this file has been gutted and will be reimplemented shortly.
 
 std::string AS::to_string() const {
     bool first;

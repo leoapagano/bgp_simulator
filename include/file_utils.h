@@ -1,4 +1,5 @@
 #pragma once
+
 #include <string>
 
 // Read the entire contents of a file into a string.
